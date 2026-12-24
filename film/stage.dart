@@ -18,9 +18,19 @@ import 'package:saltana/main.dart';
 import '../test/fakes.dart';
 
 /// Pictures of the real app with made-up answers, for looking at.
-const covers = '../studio-notes/music/art';
+const covers = 'film/covers';
 
-const _names = {
+/// Songs and singers that don't exist, for pictures that get published.
+const made = bool.fromEnvironment('MADE');
+
+const _made = {
+  'yunes': ('Harbour Lights', 'Mina Sorrel', 262), 'tamally': ('على الموج', 'فرقة المينا', 268), 'nesena': ('Slow Ferry', 'The Low Tides', 231), 'ansak': ('قمر أغسطس', 'سلمى نور', 296), //
+  'yellow': ('Paper Suns', 'Ode & Ivory', 267), 'bakht': ('Concrete Garden', 'Kasr', 194), 'umm': ('Long Way Round', 'Tomas Reed', 283), 'hello': ('Second Floor', 'June Alder', 295), //
+  'hamaki': ('شباك قديم', 'يحيى فؤاد', 241), 'bohemian': ('Blue Hour', 'North Quay', 354), 'fairuz': ('صباح هادي', 'ليلى منصور', 214), 'massar': ('Telegraph', 'The Low Tides', 270), //
+  'wust': ('Marble', 'Ode & Ivory', 252), 'weeknd': ('Night Bus', 'Kite Theory', 200), 'daft': ('Carousel', 'Palm Radio', 369),
+};
+const _names = made ? _made : _real;
+const _real = {
   'yunes': ('يونس', 'محمد منير', 262), 'tamally': ('تملي معاك', 'عمرو دياب', 268), 'nesena': ('نسينا', 'كايروكي', 231), 'ansak': ('بتمنى أنساك', 'شيرين', 296), //
   'yellow': ('Yellow', 'Coldplay', 267), 'bakht': ('البخت', 'ويجز', 194), 'umm': ('ألف ليلة وليلة', 'أم كلثوم', 2483), 'hello': ('Hello', 'Adele', 295), //
   'hamaki': ('ما بلاش', 'محمد حماقي', 241), 'bohemian': ('Bohemian Rhapsody', 'Queen', 354), 'fairuz': ('نسم علينا الهوى', 'فيروز', 214), 'massar': ('إلى الأبد', 'مسار إجباري', 270), //
@@ -68,7 +78,19 @@ class Told extends Places {
   Future<String?> taste(Song x) async => null;
 }
 
-const words = Lyrics([
+const words = made ? _song : _lines;
+const _song = Lyrics([
+  Line(Duration.zero, 'The last boat hums, the water\u2019s black'),
+  Line(Duration(seconds: 8), 'A string of lamps along your back'),
+  Line(Duration(seconds: 16), 'I kept a seat, I kept the time'),
+  Line(Duration(seconds: 24), 'والبحر سامع كل كلامي'),
+  Line(Duration(seconds: 32), 'So hold the note a little longer'),
+  Line(Duration(seconds: 42), 'The harbour lights are turning gold'),
+  Line(Duration(seconds: 50), 'واحنا لسه في أول الليل'),
+  Line(Duration(seconds: 58), 'Nobody here is going home'),
+  Line(Duration(seconds: 66), 'Hold the note a little longer'),
+], synced: true);
+const _lines = Lyrics([
   Line(Duration.zero, 'هنا أول سطر من الأغنية'),
   Line(Duration(seconds: 6), 'وده السطر اللي بعده على طول'),
   Line(Duration(seconds: 12), 'سطر طويل شوية عشان نشوف الكلام بينزل إزاي'),
@@ -119,8 +141,8 @@ class Studio {
     c.read(settingsProvider.notifier).set(Settings(lang: lang, look: dark ? Look.dark : Look.light, typed: const ['محمد منير', 'Coldplay', 'أغاني فيروز الصباح']));
     if (!empty) {
       final lib = c.read(libraryProvider.notifier);
-      lib.make('جيم', songs: ['weeknd', 'daft', 'bohemian', 'hello', 'bakht'].map(s));
-      lib.make('سهرة', songs: ['nesena', 'umm', 'tamally', 'weeknd', 'yellow', 'yunes', 'ansak'].map((k) => s(k, free: k == 'nesena' || k == 'umm' || k == 'yellow')));
+      lib.make(made ? 'Gym' : 'جيم', songs: ['weeknd', 'daft', 'bohemian', 'hello', 'bakht'].map(s));
+      lib.make(made ? 'Late night' : 'سهرة', songs: ['nesena', 'umm', 'tamally', 'weeknd', 'yellow', 'yunes', 'ansak'].map((k) => s(k, free: k == 'nesena' || k == 'umm' || k == 'yellow')));
       for (final k in ['yunes', 'tamally', 'hello', 'fairuz']) {
         lib.like(s(k));
       }

@@ -4,6 +4,17 @@ One search box for music. Type a song, and it plays. No account, no server, no a
 
 Android, Flutter. Arabic and English.
 
+<p>
+  <img src="screens/home.png" width="24%" alt="Home: liked songs, playlists and what's most played">
+  <img src="screens/playlist.png" width="24%" alt="A playlist, with the songs that are on the phone marked">
+  <img src="screens/playing.png" width="24%" alt="The player, coloured from the cover">
+  <img src="screens/lyrics.png" width="24%" alt="Lyrics in English and Arabic following the song">
+</p>
+
+The songs, singers and covers in these pictures are invented.
+
+*Saltana* is the Arabic word for being carried away by music. The letter held long in the name is how the app waits, pulls to refresh, and rests between verses.
+
 ## What it does
 
 - **One search.** Several public catalogues are asked at once and answered as one list, without repeats. Arabic and Latin spellings of the same name find each other.
@@ -39,6 +50,7 @@ flutter run
 ```
 flutter test                          # logic and screens, no net needed
 flutter test film/shots_test.dart     # a picture of every screen, in film/out
+flutter test --dart-define=MADE=true film/screens_test.dart   # the pictures above
 ```
 
 ## How it's laid out
@@ -49,3 +61,5 @@ flutter test film/shots_test.dart     # a picture of every screen, in film/out
 - `lib/screens` – what you see
 
 Fonts: IBM Plex Sans, IBM Plex Sans Arabic and Marhey, under the SIL Open Font License.
+
+Tried on an Android emulator. The iOS folder is there, but it hasn't been run on an iPhone.
