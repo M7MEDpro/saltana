@@ -1,0 +1,224 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:saltana/core/bits.dart';
+import 'package:saltana/core/words.dart';
+import 'package:saltana/data/library.dart';
+import 'package:saltana/data/song.dart';
+import 'package:saltana/player/deck.dart';
+import 'package:saltana/player/player.dart';
+import 'package:saltana/screens/lists.dart';
+import 'package:saltana/screens/lyrics.dart';
+import 'package:saltana/screens/pick.dart';
+import 'package:saltana/screens/shell.dart';
+
+import '../film/stage.dart';
+
+Future<void> back(WidgetTester t, Studio a) async {
+  await t.binding.handlePopRoute();
+  await a.calm();
+}
+
+void main() {
+  setUpAll(Studio.fonts);
+  Future<Studio> open(WidgetTester t, {bool empty = false, double scale = 1, Size size = const Size(390, 844), bool still = false}) async {
+    if (still) {
+      t.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(t.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    }
+    final a = Studio(t, empty: empty, scale: scale, size: size);
+    await a.open();
+    return a;
+  }
+
+  testWidgets('search, play, and go back a step at a time', (t) async {
+    final a = await open(t);
+    await t.tap(find.text('أي أغنية أو مطرب، أو الزق رابط'));
+    await a.calm();
+    expect(a.c.read(tabProvider), 1);
+    await t.enterText(find.byType(EditableText), 'محمد منير');
+    await a.calm(1600);
+    expect(find.text('مطرب'), findsOneWidget);
+    // Free to stream, so it simply plays.
+    await t.tap(find.text('أنتيكا').last);
+    await a.calm();
+    expect(a.c.read(playerProvider).stage, Stage.ready);
+    expect(a.world.sound.what, 'https://x/wust.mp3');
+    await t.tap(find.bySemanticsLabel(RegExp('شغالة دلوقتي')).first);
+    await a.calm();
+    expect(a.c.read(stageProvider).full, isTrue);
+    a.c.read(stageProvider.notifier).words(true);
+    await a.calm();
+    expect(find.byType(LyricsPage), findsOneWidget);
+    await back(t, a);
+    expect(a.c.read(stageProvider), (full: true, words: false));
+    await back(t, a);
+    expect(a.c.read(stageProvider).full, isFalse);
+    await back(t, a);
+    expect(a.c.read(tabProvider), 0);
+    await a.close();
+  });
+
+  testWidgets('a song nobody knows the video of asks for it once', (t) async {
+    final a = await open(t);
+    await t.drag(find.byType(CustomScrollView).first, const Offset(0, -260));
+    await a.calm();
+    await t.tap(find.text('بتمنى أنساك').first);
+    await a.calm();
+    expect(find.byType(PickVideo), findsOneWidget);
+    await back(t, a);
+    expect(find.byType(PickVideo), findsNothing);
+    // Still offered from the strip.
+    expect(find.text('اختار'), findsOneWidget);
+    await a.c.read(playerProvider.notifier).settle(a.c.read(playerProvider).song!, const Source(From.youtube, 'abcdefghijk'));
+    await a.calm();
+    expect(a.world.deck.what, 'abcdefghijk');
+    expect(a.c.read(playerProvider).video, isTrue);
+    await a.close();
+  });
+
+  testWidgets('the play button outlives itself, and says why it cannot', (t) async {
+    final a = await open(t);
+    final p = a.c.read(playerProvider.notifier);
+    await p.play([s('ansak', video: 'abcdefghijk'), s('daft')]);
+    await a.calm();
+    a.world.deck.fail(const DeckRefusal(0));
+    await a.calm();
+    expect(find.text('محتاجة نت'), findsOneWidget);
+    // The strip is swapped for the one with a video while this is on its way.
+    await t.tap(find.bySemanticsLabel('شغّل').last);
+    await a.calm();
+    expect(a.c.read(playerProvider).video, isTrue);
+    expect(t.takeException(), isNull);
+    await a.close();
+  });
+
+  testWidgets('the player follows the finger up and down', (t) async {
+    final a = await open(t);
+    final p = a.c.read(playerProvider.notifier);
+    await p.play([s('wust', free: true), s('daft', free: true)]);
+    await a.calm();
+    await t.fling(find.text('أنتيكا').last, const Offset(0, -300), 1500);
+    await a.calm();
+    expect(a.c.read(stageProvider).full, isTrue);
+    // The cover pushed aside brings the next song.
+    await t.fling(find.byType(FittedBox).last, const Offset(-250, 0), 1200);
+    await a.calm();
+    expect(a.c.read(playerProvider).song!.title, startsWith('Get Lucky'));
+    await t.fling(find.byType(FittedBox).last, const Offset(0, 300), 1500);
+    await a.calm();
+    expect(a.c.read(stageProvider).full, isFalse);
+    // A half-hearted pull goes back where it was.
+    await t.timedDrag(find.text('Daft Punk').last, const Offset(0, -80), const Duration(milliseconds: 600));
+    await a.calm();
+    expect(a.c.read(stageProvider).full, isFalse);
+    await a.close();
+  });
+
+  testWidgets('a deleted list can be had back', (t) async {
+    final a = await open(t);
+    final l = a.c.read(libraryProvider).lists.first;
+    a.c.read(tabProvider.notifier).to(2);
+    await a.calm();
+    a.c.read(tabProvider.notifier).open(ListPage(l.id));
+    await a.calm();
+    await t.tap(find.byWidgetPredicate((w) => w is IconTap && w.label == 'خيارات أكتر').first);
+    await a.calm();
+    await t.tap(find.text('امسح الـplaylist'));
+    await a.calm(600);
+    expect(a.c.read(libraryProvider).list(l.id), isNull);
+    expect(find.byType(ListPage), findsNothing);
+    await t.tap(find.text('رجّعها'));
+    await a.calm();
+    expect(a.c.read(libraryProvider).lists.first.name, l.name);
+    await a.close();
+  });
+
+  testWidgets('a new list is made and a song goes in it', (t) async {
+    final a = await open(t);
+    a.c.read(tabProvider.notifier).to(2);
+    await a.calm();
+    await t.tap(find.bySemanticsLabel('playlist جديدة'));
+    await a.calm();
+    await t.tap(find.text('playlist جديدة').last);
+    await a.calm();
+    await t.enterText(find.byType(EditableText).last, '  رايق  ');
+    await a.calm();
+    await t.tap(find.text('اعملها'));
+    await a.calm();
+    expect(a.c.read(libraryProvider).lists.first.name, 'رايق');
+    expect(find.text('لسه مفيش أغاني'), findsOneWidget);
+    await a.close();
+  });
+
+  testWidgets('a shared link opens itself', (t) async {
+    final a = Studio(t, empty: true)..world.phone.sent = 'شوف دي https://example.com/nothing';
+    await a.open();
+    await a.calm();
+    expect(find.textContaining('مش رابط playlist نعرفه'), findsOneWidget);
+    await a.close();
+  });
+
+  testWidgets('a line that mixes both languages reads the right way', (t) async {
+    Future<TextDirection?> way(String s, TextDirection page) async {
+      await t.pumpWidget(Directionality(textDirection: page, child: Named(s, style: null)));
+      return t.widget<Text>(find.byType(Text)).textDirection;
+    }
+
+    expect(await way('Get Lucky (feat. X)', TextDirection.rtl), TextDirection.ltr);
+    expect(await way('Spotify أو Deezer', TextDirection.rtl), TextDirection.rtl);
+    expect(await way('تملي معاك', TextDirection.ltr), TextDirection.rtl);
+    expect(await way('1999', TextDirection.rtl), TextDirection.rtl);
+  });
+
+  testWidgets('no permission says what to do about it', (t) async {
+    final a = Studio(t, empty: true)..world.phone.files = null;
+    await a.open();
+    await t.tap(find.text('شغّل الأغاني اللي على موبايلك'));
+    await a.calm();
+    await t.tap(find.text('افتح الإعدادات'));
+    expect(a.world.phone.log, ['settings']);
+    await a.close();
+  });
+
+  for (final (size, scale) in const [(Size(320, 568), 1.0), (Size(320, 568), 2.0), (Size(360, 640), 1.3), (Size(844, 390), 1.0), (Size(800, 1280), 1.0)]) {
+    testWidgets('nothing spills at $size ×$scale', (t) async {
+      final a = await open(t, size: size, scale: scale, still: true);
+      final lib = a.c.read(libraryProvider), tabs = a.c.read(tabProvider.notifier), stage = a.c.read(stageProvider.notifier), p = a.c.read(playerProvider.notifier);
+      for (final songs in [
+        [s('daft', free: true), s('umm', free: true)],
+        [s('umm', video: 'abcdefghijk'), s('daft')],
+        [s('ansak'), s('daft')],
+      ]) {
+        await p.play(songs);
+        for (var i = 0; i < 3; i++) {
+          tabs.to(i);
+          await a.calm(200);
+        }
+        tabs.open(ListPage(lib.lists.first.id));
+        await a.calm(200);
+        stage.open();
+        await a.calm(200);
+        stage.words(true);
+        await a.calm(200);
+        stage.close();
+        await a.calm(200);
+      }
+      await a.close();
+    });
+  }
+
+  test('counting in Arabic', () {
+    const w = Words(true);
+    expect([0, 1, 2, 3, 10, 11, 99, 100, 101, 103, 111].map(w.songs), [
+      'مفيش أغاني', 'أغنية واحدة', 'أغنيتين', '3 أغاني', '10 أغاني', '11 أغنية', '99 أغنية', '100 أغنية', '101 أغنية', '103 أغاني', '111 أغنية', //
+    ]);
+  });
+
+  test('the video in an address', () {
+    expect(videoIn('https://m.youtube.com/watch?v=abcdefghijk'), 'abcdefghijk');
+    expect(videoIn('https://m.youtube.com/watch?app=x&v=abcde-_hijk&pp=1'), 'abcde-_hijk');
+    expect(videoIn('https://www.youtube.com/shorts/abcdefghijk?x'), 'abcdefghijk');
+    expect(videoIn('https://m.youtube.com/results?search_query=v'), isNull);
+    expect(videoIn(null), isNull);
+  });
+}

@@ -1,0 +1,286 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'match.dart';
+import 'song.dart';
+import 'store.dart';
+
+final storeProvider = Provider<Store>((_) => throw UnimplementedError('given in main'));
+
+@immutable
+class Playlist {
+  const Playlist({required this.id, required this.name, this.songs = const [], this.link, this.art});
+  final String id, name;
+  final List<String> songs;
+
+  /// Where it was brought from, to bring it again.
+  final String? link;
+  final String? art;
+
+  Playlist copy({String? name, List<String>? songs}) => Playlist(id: id, name: name ?? this.name, songs: songs ?? this.songs, link: link, art: art);
+  Map<String, dynamic> toJson() => {'id': id, 'name': name, 'songs': songs, 'link': ?link, 'art': ?art};
+  factory Playlist.of(Map j) => Playlist(
+    id: j['id'] as String,
+    name: j['name'] as String,
+    songs: (j['songs'] as List).cast<String>(),
+    link: j['link'] as String?,
+    art: j['art'] as String?,
+  );
+}
+
+/// A copy on this phone.
+@immutable
+class Kept {
+  const Kept(this.file, this.bytes, {this.art});
+  final String file;
+  final int bytes;
+  final String? art;
+  Map<String, dynamic> toJson() => {'file': file, 'bytes': bytes, 'art': ?art};
+  factory Kept.of(Map j) => Kept(j['file'] as String, j['bytes'] as int, art: j['art'] as String?);
+}
+
+@immutable
+class Library {
+  Library({this.songs = const {}, this.liked = const [], this.lists = const [], this.recent = const [], this.kept = const {}, this.shift = const {}});
+
+  final Map<String, Song> songs;
+
+  /// Newest first, all of these.
+  final List<String> liked;
+  final List<Playlist> lists;
+  final List<String> recent;
+  final Map<String, Kept> kept;
+
+  /// How far a song's lyrics were nudged, in milliseconds.
+  final Map<String, int> shift;
+
+  late final _by = {
+    for (final s in songs.values)
+      for (final x in s.sources)
+        // One video may well have been picked for two songs.
+        if (x.from != From.youtube) x.key: s.id,
+  };
+  late final _liked = liked.toSet();
+
+  /// The id [s] goes by here, whichever place this copy of it came from.
+  String idOf(Song s) {
+    if (songs.containsKey(s.id)) return s.id;
+    for (final x in s.sources) {
+      final id = _by[x.key];
+      if (id != null) return id;
+    }
+    return s.id;
+  }
+
+  /// [s] with everything that's been learnt about it since.
+  Song known(Song s) => songs[idOf(s)] ?? s;
+  bool likes(Song s) => _liked.contains(idOf(s));
+  Kept? copyOf(Song s) => kept[idOf(s)];
+  bool offline(Song s) => copyOf(s) != null || known(s).at(From.file) != null;
+  List<Song> of(Iterable<String> ids) => [for (final id in ids) ?songs[id]];
+  Playlist? list(String id) => lists.where((l) => l.id == id).firstOrNull;
+  int get bytes => kept.values.fold(0, (a, b) => a + b.bytes);
+
+  Library copy({
+    Map<String, Song>? songs,
+    List<String>? liked,
+    List<Playlist>? lists,
+    List<String>? recent,
+    Map<String, Kept>? kept,
+    Map<String, int>? shift,
+  }) => Library(
+    songs: songs ?? this.songs,
+    liked: liked ?? this.liked,
+    lists: lists ?? this.lists,
+    recent: recent ?? this.recent,
+    kept: kept ?? this.kept,
+    shift: shift ?? this.shift,
+  );
+
+  Map<String, dynamic> toJson() {
+    // Songs only passing through aren't kept for ever.
+    final used = {
+      ...liked,
+      ...recent,
+      ...kept.keys,
+      for (final l in lists) ...l.songs,
+      // What the listener matched by hand is worth remembering by itself.
+      for (final s in songs.values)
+        if (s.at(From.file) != null || s.at(From.youtube) != null) s.id,
+    };
+    return {
+      'v': 1,
+      'songs': [
+        for (final s in songs.values)
+          if (used.contains(s.id)) s.toJson(),
+      ],
+      'liked': liked,
+      'lists': [for (final l in lists) l.toJson()],
+      'recent': recent,
+      'kept': {for (final e in kept.entries) e.key: e.value.toJson()},
+      'shift': shift,
+    };
+  }
+
+  factory Library.of(Map j) => Library(
+    songs: {for (final s in j['songs'] as List) (s as Map)['id'] as String: Song.of(s)},
+    liked: (j['liked'] as List).cast<String>(),
+    lists: [for (final l in j['lists'] as List) Playlist.of(l as Map)],
+    recent: (j['recent'] as List).cast<String>(),
+    kept: {for (final e in (j['kept'] as Map).entries) e.key as String: Kept.of(e.value as Map)},
+    shift: {...((j['shift'] as Map?) ?? const {}).cast<String, int>()},
+  );
+}
+
+final libraryProvider = NotifierProvider<Librarian, Library>(Librarian.new);
+
+class Librarian extends Notifier<Library> {
+  Store get _store => ref.read(storeProvider);
+
+  @override
+  Library build() {
+    final j = _store.read('library');
+    if (j is! Map) return Library();
+    try {
+      return Library.of(j);
+    } catch (e) {
+      debugPrint('library: $e');
+      return Library();
+    }
+  }
+
+  void _set(Library l) {
+    state = l;
+    _store.write('library', l.toJson);
+  }
+
+  /// Takes the songs in, joined with whatever is known of them already, and
+  /// gives back their ids here.
+  (Map<String, Song>, List<String>) _take(Iterable<Song> all) {
+    final songs = {...state.songs}, ids = <String>[], here = state;
+    final by = <String, String>{};
+    for (final s in all) {
+      var id = here.idOf(s);
+      if (!songs.containsKey(id)) id = s.sources.map((x) => by[x.key]).nonNulls.firstOrNull ?? id;
+      final had = songs[id];
+      songs[id] = had == null ? s : (had.id == s.id && had.sources.length >= s.sources.length && had.art != null ? had : join(had, s));
+      for (final x in s.sources) {
+        if (x.from != From.youtube) by[x.key] = id;
+      }
+      ids.add(id);
+    }
+    return (songs, ids);
+  }
+
+  Song remember(Song s) {
+    final (songs, ids) = _take([s]);
+    _set(state.copy(songs: songs));
+    return songs[ids.first]!;
+  }
+
+  /// Puts [s] in as it is, sources and all.
+  void put(Song s) => _set(state.copy(songs: {...state.songs, s.id: s}));
+
+  bool like(Song s) {
+    final (songs, ids) = _take([s]);
+    final id = ids.first, on = !state.liked.contains(id);
+    _set(state.copy(songs: songs, liked: on ? [id, ...state.liked] : [...state.liked.where((x) => x != id)]));
+    return on;
+  }
+
+  void played(Song s) {
+    final (songs, ids) = _take([s]);
+    _set(state.copy(songs: songs, recent: [ids.first, ...state.recent.where((x) => x != ids.first)].take(100).toList()));
+  }
+
+  Playlist make(String name, {Iterable<Song> songs = const [], String? link, String? art}) {
+    final (all, ids) = _take(songs);
+    // Two made in the same moment still need a name each.
+    var id = DateTime.now().microsecondsSinceEpoch;
+    while (state.list('$id') != null) {
+      id++;
+    }
+    final l = Playlist(id: '$id', name: name.trim(), songs: ids.toSet().toList(), link: link, art: art);
+    _set(state.copy(songs: all, lists: [l, ...state.lists]));
+    return l;
+  }
+
+  /// How many of them weren't there before.
+  int addTo(String list, Iterable<Song> songs) {
+    final (all, ids) = _take(songs);
+    final l = state.list(list);
+    if (l == null) return 0;
+    final next = {...l.songs, ...ids}.toList();
+    _change(l.copy(songs: next), songs: all);
+    return next.length - l.songs.length;
+  }
+
+  void _change(Playlist l, {Map<String, Song>? songs}) =>
+      _set(state.copy(songs: songs, lists: [for (final x in state.lists) x.id == l.id ? l : x]));
+
+  void rename(String list, String name) {
+    final l = state.list(list);
+    if (l != null && name.trim().isNotEmpty) _change(l.copy(name: name.trim()));
+  }
+
+  void order(String list, List<String> songs) {
+    final l = state.list(list);
+    if (l != null) _change(l.copy(songs: songs));
+  }
+
+  /// Takes it away and says how to put it back.
+  VoidCallback drop(String list) {
+    final i = state.lists.indexWhere((x) => x.id == list);
+    if (i < 0) return () {};
+    final l = state.lists[i];
+    _set(state.copy(lists: [...state.lists]..removeAt(i)));
+    return () => _set(state.copy(lists: [...state.lists]..insert(i.clamp(0, state.lists.length), l)));
+  }
+
+  void keep(String id, Kept k) => _set(state.copy(kept: {...state.kept, id: k}));
+  void unkeep(String id) {
+    final k = state.kept[id];
+    if (k == null) return;
+    _set(state.copy(kept: {...state.kept}..remove(id)));
+    for (final f in [k.file, ?k.art]) {
+      final x = _store.file('songs/$f');
+      if (x.existsSync()) x.deleteSync();
+    }
+  }
+
+  void nudge(String id, int by) {
+    final n = (state.shift[id] ?? 0) + by;
+    _set(state.copy(shift: {...state.shift, id: n}));
+  }
+
+  /// The music already on the phone. Each file finds the song it is, so a list
+  /// brought from elsewhere plays from the phone where it can.
+  int own(List<Song> files) {
+    final songs = <String, Song>{};
+    // Files that have gone since the last look are let go of.
+    final there = {for (final f in files) f.at(From.file)!.id};
+    for (final s in state.songs.values) {
+      final f = s.at(From.file);
+      if (f == null || f.license == 'picked' || there.contains(f.id)) {
+        songs[s.id] = s;
+      } else if (s.sources.length > 1) {
+        songs[s.id] = s.without(From.file);
+      }
+    }
+    final by = {for (final s in songs.values) if (s.at(From.file) != null) s.at(From.file)!.id: s.id};
+    final frames = <String, List<String>>{};
+    for (final s in songs.values) {
+      for (final t in {s.title, for (final a in s.also) a.split('\t').first}) {
+        frames.putIfAbsent(nameOf(t).frame, () => []).add(s.id);
+      }
+    }
+    for (final f in files) {
+      final src = f.at(From.file)!;
+      if (by[src.id] != null) continue;
+      final same = [...?frames[nameOf(f.title).frame]].where((id) => songs[id]!.at(From.file) == null && sameSong(songs[id]!, f)).firstOrNull;
+      same == null ? songs[f.id] = f : songs[same] = songs[same]!.having(src);
+    }
+    _set(state.copy(songs: songs));
+    return files.length;
+  }
+}

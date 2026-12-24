@@ -1,0 +1,138 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:saltana/core/bits.dart';
+import 'package:saltana/data/library.dart';
+import 'package:saltana/data/song.dart';
+import 'package:saltana/player/player.dart';
+import 'package:saltana/screens/bring.dart';
+import 'package:saltana/screens/lists.dart';
+import 'package:saltana/screens/settings.dart';
+import 'package:saltana/screens/shell.dart';
+
+import 'stage.dart';
+
+void main() {
+  setUpAll(Studio.fonts);
+
+  testWidgets('light', (t) async {
+    final a = Studio(t);
+    await a.open();
+    await a.shot('home');
+    final p = a.c.read(playerProvider.notifier), lib = a.c.read(libraryProvider);
+    await p.play(lib.of(lib.lists.first.songs).map((x) => x.having(const Source(From.audius, 'z', url: 'https://x/z.mp3', full: true))).toList(), at: 5, name: 'سهرة');
+    a.world.sound.tick(37, 262);
+    await a.calm();
+    await a.shot('home_playing');
+    a.c.read(tabProvider.notifier).to(1);
+    await a.calm();
+    await a.shot('search_before');
+    await t.enterText(find.byType(EditableText), 'محمد منير');
+    await a.calm(1600);
+    await a.shot('search');
+    a.c.read(tabProvider.notifier).to(2);
+    await a.calm();
+    await a.shot('library');
+    a.c.read(tabProvider.notifier).open(ListPage(lib.lists.first.id));
+    await a.calm();
+    await a.shot('list');
+    a.c.read(tabProvider.notifier).open(SingerPage(name: 'محمد منير'));
+    await a.calm();
+    await a.shot('singer');
+    a.c.read(stageProvider.notifier).open();
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 130));
+    await a.shot('now_mid');
+    await a.calm();
+    await a.shot('now');
+    await t.tap(find.byWidgetPredicate((w) => w is IconTap && w.label == 'خيارات أكتر').last);
+    await a.calm();
+    await a.shot('sheet');
+    Navigator.of(t.element(find.byType(PlainRow).last)).pop();
+    await a.calm();
+    await t.tap(find.byWidgetPredicate((w) => w is IconTap && w.label == 'الدور').last);
+    await a.calm();
+    await a.shot('queue');
+    Navigator.of(t.element(find.byType(Heading).last)).pop();
+    await a.calm();
+    a.c.read(stageProvider.notifier).words(true);
+    await a.calm();
+    a.world.sound.tick(38, 262);
+    await a.calm();
+    await a.shot('lyrics');
+    a.world.sound.tick(24, 262);
+    await a.calm();
+    await a.shot('lyrics_solo');
+    await a.close();
+  });
+
+  testWidgets('dark', (t) async {
+    final a = Studio(t, dark: true);
+    await a.open();
+    await a.shot('d_home');
+    final p = a.c.read(playerProvider.notifier);
+    await p.play([s('tamally'), s('daft')]);
+    await a.calm();
+    a.c.read(tabProvider.notifier).to(2);
+    await a.calm();
+    await a.shot('d_library_pick');
+    a.c.read(stageProvider.notifier).open();
+    await a.calm();
+    await a.shot('d_now_pick');
+    a.c.read(tabProvider.notifier).open(const SettingsPage());
+    await a.calm();
+    await a.shot('d_settings');
+    a.c.read(tabProvider.notifier).open(const BringPage());
+    await a.calm();
+    await a.shot('d_bring');
+    await t.enterText(find.byType(EditableText).last, 'https://example.com/x');
+    await t.pump();
+    await t.tap(find.text('هاتها'));
+    await a.calm();
+    await a.shot('d_bring_wrong');
+    await a.close();
+  });
+
+  testWidgets('first', (t) async {
+    final a = Studio(t, empty: true, lang: 'en');
+    await a.open();
+    await a.shot('e_home');
+    a.c.read(tabProvider.notifier).to(2);
+    await a.calm();
+    await a.shot('e_library');
+    await a.c.read(playerProvider.notifier).play([s('yellow', video: 'abcdefghijk'), s('daft')]);
+    await a.calm();
+    await a.shot('e_video_dock');
+    a.c.read(stageProvider.notifier).open();
+    await a.calm();
+    await a.shot('e_video');
+    a.c.read(stageProvider.notifier).words(true);
+    await a.calm();
+    await a.shot('e_video_words');
+    await a.close();
+  });
+
+  testWidgets('small and large', (t) async {
+    final a = Studio(t, size: const Size(320, 568), scale: 1.6);
+    await a.open();
+    await a.shot('s_home');
+    final lib = a.c.read(libraryProvider);
+    await a.c.read(playerProvider.notifier).play([s('daft', free: true), s('umm', free: true)]);
+    a.world.sound.tick(37, 262);
+    await a.calm();
+    a.c.read(tabProvider.notifier).open(ListPage(lib.lists.first.id));
+    await a.calm();
+    await a.shot('s_list');
+    a.c.read(stageProvider.notifier).open();
+    await a.calm();
+    await a.shot('s_now');
+    a.c.read(stageProvider.notifier).words(true);
+    await a.calm();
+    await a.shot('s_lyrics');
+    a.c.read(stageProvider.notifier).close();
+    await a.c.read(playerProvider.notifier).play([s('yellow', video: 'abcdefghijk'), s('daft')]);
+    a.c.read(stageProvider.notifier).open();
+    await a.calm();
+    await a.shot('s_video');
+    await a.close();
+  });
+}

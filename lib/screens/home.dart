@@ -1,0 +1,314 @@
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../core/art.dart';
+import '../core/bits.dart';
+import '../core/held.dart';
+import '../core/icons.dart';
+import '../core/motion.dart';
+import '../core/page.dart';
+import '../core/press.dart';
+import '../core/skin.dart';
+import '../core/words.dart';
+import '../data/downloads.dart';
+import '../data/library.dart';
+import '../data/song.dart';
+import 'actions.dart';
+import 'bring.dart';
+import 'library.dart';
+import 'lists.dart';
+import 'search.dart';
+import 'settings.dart';
+import 'shell.dart';
+import 'song_sheet.dart';
+
+/// Shown at once from last time, then made new, so opening the app never means
+/// looking at nothing.
+final chartProvider = StreamProvider<List<Song>>((ref) async* {
+  final store = ref.read(storeProvider), was = store.read('chart'), place = ref.read(countryProvider);
+  var old = const <Song>[];
+  if (was is Map && was['place'] == place) {
+    old = [for (final s in was['songs'] as List) Song.of(s as Map)];
+    if (old.isNotEmpty) yield old;
+  }
+  try {
+    final now = await ref.read(placesProvider).chart();
+    if (now.isEmpty) return;
+    store.write('chart', () => {'place': place, 'songs': [for (final s in now) s.toJson()]});
+    yield now;
+  } catch (_) {
+    if (old.isEmpty) rethrow;
+  }
+}, retry: (_, _) => null);
+
+final givenProvider = FutureProvider<List<Song>>((ref) => ref.read(placesProvider).given(), retry: (_, _) => null);
+final likeProvider = FutureProvider.family<List<Song>, String>((ref, id) async {
+  final s = ref.read(libraryProvider).songs[id];
+  return s == null || s.artist.isEmpty ? const [] : ref.read(placesProvider).like(s);
+}, retry: (_, _) => null);
+
+class Home extends ConsumerStatefulWidget {
+  const Home({super.key});
+  @override
+  ConsumerState<Home> createState() => _HomeState();
+}
+
+class _HomeState extends ConsumerState<Home> {
+  /// How far it's been pulled down, which is how long the letter is held.
+  final _pull = ValueNotifier(0.0);
+  bool _again = false;
+
+  /// Settled once a visit, so the row doesn't change under a finger.
+  late final _from = ref.read(libraryProvider).recent.firstOrNull;
+
+  @override
+  void dispose() {
+    _pull.dispose();
+    super.dispose();
+  }
+
+  Future<void> _refresh() async {
+    if (_again) return;
+    setState(() => _again = true);
+    ref
+      ..invalidate(chartProvider)
+      ..invalidate(givenProvider);
+    await Future.wait([
+      ref.read(chartProvider.future).then((_) {}, onError: (_) {}),
+      Future<void>.delayed(const Duration(milliseconds: 700)),
+    ]);
+    if (mounted) setState(() => _again = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final w = context.w, s = context.skin, pad = MediaQuery.paddingOf(context), lib = ref.watch(libraryProvider);
+    final chart = ref.watch(chartProvider), top = chart.value ?? const <Song>[], given = ref.watch(givenProvider).value ?? const <Song>[];
+    final close = _from == null ? const <Song>[] : ref.watch(likeProvider(_from)).value ?? const <Song>[];
+    final open = ref.read(tabProvider.notifier).open;
+    final here = [for (final x in lib.songs.values) if (lib.offline(x)) x];
+    final country = ref.watch(countryProvider);
+
+    // What's gone back to most days, two taps away at most.
+    final tiles = <(Widget, String, VoidCallback)>[
+      if (lib.liked.isNotEmpty) (const LikedTile(size: 56, radius: 0), w.liked, () => open(const ListPage(null))),
+      if (here.isNotEmpty) (Container(width: 56, height: 56, color: s.ink, alignment: Alignment.center, child: Glyph(Ic.phone, color: s.ground, size: 25)), w.onPhone, () => _toPhone()),
+      for (final l in lib.lists) (Mosaic(lib.of(l.songs), size: 56, radius: 0, art: l.art), l.name, () => open(ListPage(l.id))),
+    ].take(4).toList();
+    final recent = lib.of(lib.recent.take(12));
+    for (final (i, x) in recent.indexed) {
+      if (tiles.length >= 6) break;
+      tiles.add((Cover(x, size: 56, radius: 0), x.title, () => playAll(ref, recent, at: i, name: w.recent)));
+    }
+    if (tiles.length.isOdd) tiles.removeLast();
+
+    return ColoredBox(
+      color: s.ground,
+      child: NotificationListener<ScrollNotification>(
+        onNotification: (n) {
+          if (n.depth != 0 || n.metrics.axis != Axis.vertical) return false;
+          final over = n.metrics.minScrollExtent - n.metrics.pixels;
+          _pull.value = over.clamp(0, 120).toDouble();
+          if (n is ScrollUpdateNotification && n.dragDetails == null && over > 60) unawaited(_refresh());
+          return false;
+        },
+        child: CustomScrollView(
+          physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+          slivers: [
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsetsDirectional.only(start: 20, end: 8, top: pad.top + 6, bottom: 8),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    ValueListenableBuilder(
+                      valueListenable: _pull,
+                      builder: (_, pull, _) => TweenAnimationBuilder<double>(
+                        tween: Tween(end: 1 + (_again ? 3 : pull / 26)),
+                        duration: Duration(milliseconds: _again ? 700 : 120),
+                        curve: easeOut,
+                        builder: (_, h, _) => Padding(padding: const EdgeInsets.only(top: 6), child: Wordmark(size: 26, hold: h)),
+                      ),
+                    ),
+                    IconTap(Ic.tune, label: w.settings, onTap: () => open(const SettingsPage())),
+                  ],
+                ),
+              ),
+            ),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 18),
+                child: Press(
+                  onTap: () => ref.read(askProvider.notifier).ask(),
+                  label: w.ask,
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: 50),
+                    padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 10),
+                    decoration: BoxDecoration(color: s.raised, borderRadius: BorderRadius.circular(12)),
+                    child: ExcludeSemantics(
+                      child: Row(
+                        children: [
+                          Glyph(Ic.find, size: 22, color: s.soft),
+                          const SizedBox(width: 11),
+                          Expanded(child: Text(w.ask, maxLines: 1, overflow: TextOverflow.ellipsis, style: tx(16, color: s.soft))),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            if (tiles.isEmpty)
+              SliverToBoxAdapter(
+                child: Column(
+                  children: [
+                    _Start(Ic.link, w.startSpotify, w.startSpotifySub, () => open(const BringPage())),
+                    _Start(Ic.phone, w.startPhone, w.startPhoneSub, () => unawaited(findMine(context, ref))),
+                  ],
+                ),
+              )
+            else
+              SliverPadding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                sliver: SliverList.builder(
+                  itemCount: tiles.length ~/ 2,
+                  itemBuilder: (_, i) => Padding(
+                    padding: const EdgeInsets.only(bottom: 9),
+                    child: Row(children: [Expanded(child: _Tile(tiles[i * 2])), const SizedBox(width: 9), Expanded(child: _Tile(tiles[i * 2 + 1]))]),
+                  ),
+                ),
+              ),
+            if (close.length > 3) ...[
+              SliverToBoxAdapter(child: Heading(w.like1(lib.songs[_from]?.title ?? ''), top: 18)),
+              SliverToBoxAdapter(child: _shelf(close, w.similar)),
+            ],
+            SliverToBoxAdapter(child: Heading(w.chart(country), top: 18)),
+            if (top.isEmpty)
+              SliverToBoxAdapter(
+                child: chart.isLoading
+                    ? const Waiting(top: 50)
+                    : here.isNotEmpty
+                    ? Empty(title: w.offlineTitle, sub: w.offlineHome, action: w.showOffline, onTap: _toPhone)
+                    : Empty(title: w.noChart, sub: w.cantReach, action: w.retry, onTap: _refresh),
+              )
+            else ...[
+              SliverList.builder(
+                itemCount: top.length.clamp(0, 10),
+                itemBuilder: (_, i) => Settle(
+                  i: i,
+                  child: SongRow(top[i], number: i + 1, onTap: () => playAll(ref, top, at: i, name: w.chart(country)), onMore: () => openSong(context, ref, top[i])),
+                ),
+              ),
+              if (top.length > 10)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+                    child: Btn(w.allChart, tight: true, onTap: () => open(const ChartPage())),
+                  ),
+                ),
+            ],
+            if (given.length > 3) ...[
+              SliverToBoxAdapter(child: Heading(w.given)),
+              SliverToBoxAdapter(child: _shelf(given.take(30).toList(), w.given)),
+            ],
+            SliverToBoxAdapter(child: SizedBox(height: pad.bottom + 20)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _shelf(List<Song> all, String name) => Shelf([for (final (i, x) in all.indexed) (coverOf(ref, x), x.title, x.artist, () => unawaited(playAll(ref, all, at: i, name: name)))]);
+
+  void _toPhone() {
+    ref.read(shelfProvider.notifier).to(3);
+    ref.read(tabProvider.notifier).to(2);
+  }
+}
+
+class ChartPage extends ConsumerWidget {
+  const ChartPage({super.key});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final w = context.w, all = ref.watch(chartProvider).value ?? const <Song>[], name = w.chart(ref.watch(countryProvider));
+    return Sheaf(
+      title: name,
+      after: 40,
+      slivers: [
+        SliverToBoxAdapter(child: Padding(padding: const EdgeInsets.fromLTRB(20, 4, 20, 16), child: Text(name, style: tx(27, weight: 700, color: context.skin.ink)))),
+        SliverToBoxAdapter(child: PlayRow(onPlay: () => playAll(ref, all, name: name), onMix: () => playAll(ref, all, name: name, shuffle: true))),
+        SliverList.builder(
+          itemCount: all.length,
+          itemBuilder: (_, i) => SongRow(all[i], number: i + 1, onTap: () => playAll(ref, all, at: i, name: name), onMore: () => openSong(context, ref, all[i])),
+        ),
+      ],
+    );
+  }
+}
+
+class _Tile extends StatelessWidget {
+  const _Tile(this.it);
+  final (Widget, String, VoidCallback) it;
+  @override
+  Widget build(BuildContext context) => Press(
+    onTap: it.$3,
+    label: it.$2,
+    child: Container(
+      height: 56,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(color: context.skin.raised, borderRadius: BorderRadius.circular(8)),
+      child: ExcludeSemantics(
+        child: Row(
+          children: [
+            it.$1,
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: Named(it.$2, lines: 2, scaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.2), style: tx(14.5, weight: 600, color: context.skin.ink, height: 1.25)),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// The two ways in for somebody who already has music somewhere.
+class _Start extends StatelessWidget {
+  const _Start(this.icon, this.title, this.sub, this.onTap);
+  final String icon, title, sub;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) {
+    final s = context.skin;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 9),
+      child: Press(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsetsDirectional.fromSTEB(15, 13, 12, 13),
+          decoration: BoxDecoration(color: s.raised, borderRadius: BorderRadius.circular(12)),
+          child: Row(
+            children: [
+              Glyph(icon, size: 25, color: s.accent),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: tx(16, weight: 600, color: s.ink, height: 1.35)),
+                    Text(sub, style: tx(14, color: s.soft)),
+                  ],
+                ),
+              ),
+              Glyph(Ic.into, size: 19, color: s.soft),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

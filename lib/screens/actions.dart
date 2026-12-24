@@ -1,0 +1,110 @@
+import 'dart:async';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../core/bits.dart';
+import '../core/motion.dart';
+import '../core/words.dart';
+import '../data/downloads.dart';
+import '../data/library.dart';
+import '../data/song.dart';
+import '../data/store.dart';
+import '../player/player.dart';
+import 'pick.dart';
+
+/// For pages that cover the player as well.
+final rootKey = GlobalKey<NavigatorState>();
+
+/// A page that slides a little and fades, whichever way the language reads.
+class Turn<T> extends PageRouteBuilder<T> {
+  Turn(Widget page)
+    : super(
+        transitionDuration: const Duration(milliseconds: 300),
+        reverseTransitionDuration: const Duration(milliseconds: 220),
+        pageBuilder: (_, _, _) => page,
+        transitionsBuilder: (c, a, _, child) {
+          final t = CurvedAnimation(parent: a, curve: easeOut, reverseCurve: Curves.easeInCubic);
+          final from = Directionality.of(c) == TextDirection.rtl ? -.06 : .06;
+          return FadeTransition(
+            opacity: t,
+            child: reduceMotion(c) ? child : SlideTransition(position: Tween(begin: Offset(from, 0), end: Offset.zero).animate(t), child: child),
+          );
+        },
+      );
+}
+
+/// Plays, and if nobody could say which video a song is, asks.
+Future<void> playAll(WidgetRef ref, List<Song> songs, {int at = 0, String? name, bool shuffle = false}) async {
+  final box = boxOf(ref);
+  final stage = await box.read(playerProvider.notifier).play(songs, at: at, name: name, shuffle: shuffle);
+  if (stage == Stage.pick) await askVideo(box.read(playerProvider).song!);
+}
+
+/// For asking after a wait, when whatever was tapped may be gone.
+ProviderContainer boxOf(WidgetRef ref) => ProviderScope.containerOf(ref.context, listen: false);
+
+Future<void> askVideo(Song s) async => rootKey.currentState?.push(Turn<void>(PickVideo(s)));
+
+void note(WidgetRef ref, String text, {String? action, VoidCallback? onTap}) => ref.read(noteProvider.notifier).say(text, action: action, onTap: onTap);
+
+/// The listener points at a file of theirs for a song.
+Future<bool> attachFile(WidgetRef ref, Song s) async {
+  final store = ref.read(storeProvider), player = ref.read(playerProvider.notifier);
+  final f = await FilePicker.pickFile(type: FileType.audio);
+  if (f == null) return false;
+  final to = store.file('songs/${slug('own ${s.id}')}.${(f.extension ?? 'mp3').replaceAll('.', '')}');
+  final out = to.openWrite();
+  try {
+    await out.addStream(f.readAsByteStream());
+  } finally {
+    await out.close();
+  }
+  if (to.lengthSync() == 0) return false;
+  await player.settle(s, Source(From.file, to.absolute.path, url: to.absolute.path, full: true, license: 'picked'));
+  return true;
+}
+
+/// Saves what may be saved out of [songs], and is plain about the rest.
+void saveAll(BuildContext context, WidgetRef ref, List<Song> songs, {required VoidCallback onMine}) {
+  final w = context.w, lib = ref.read(libraryProvider);
+  final need = songs.where((s) => !lib.offline(s)).toList();
+  final can = ref.read(downloadsProvider.notifier).add(need);
+  if (need.isEmpty) return note(ref, w.allHere);
+  if (can == need.length) return note(ref, w.saving(can));
+  unawaited(
+    openSheet<void>(
+      context,
+      (c) => SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Empty(title: w.cantSaveTitle, sub: w.cantSave(can, need.length)),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+              child: SizedBox(
+                width: double.infinity,
+                child: Btn(
+                  w.useMine,
+                  onTap: () {
+                    Navigator.pop(c);
+                    onMine();
+                  },
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// Looks through the phone's own music.
+Future<void> findMine(BuildContext context, WidgetRef ref) async {
+  final w = context.w, phone = ref.read(phoneProvider), lib = ref.read(libraryProvider.notifier), say = ref.read(noteProvider.notifier);
+  final all = await phone.songs().catchError((_) => const <Song>[]);
+  if (all == null) return say.say(w.denied, action: w.openSettings, onTap: phone.settings);
+  say.say(w.filesFound(lib.own(all)));
+}
