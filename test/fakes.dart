@@ -25,9 +25,9 @@ class FakeVoice implements Voice {
   double loud = 1;
   Object? refuse;
 
-  void tick(int s, [int of = 200]) {
+  void tick(num s, [int of = 200]) {
     _of.add(Duration(seconds: of));
-    _at.add(Duration(seconds: s));
+    _at.add(Duration(microseconds: (s * 1e6).round()));
   }
 
   void end() => _end.add(null);

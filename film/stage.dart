@@ -25,9 +25,9 @@ const made = bool.fromEnvironment('MADE');
 
 const _made = {
   'yunes': ('Harbour Lights', 'Mina Sorrel', 262), 'tamally': ('على الموج', 'فرقة المينا', 268), 'nesena': ('Slow Ferry', 'The Low Tides', 231), 'ansak': ('قمر أغسطس', 'سلمى نور', 296), //
-  'yellow': ('Paper Suns', 'Ode & Ivory', 267), 'bakht': ('Concrete Garden', 'Kasr', 194), 'umm': ('Long Way Round', 'Tomas Reed', 283), 'hello': ('Second Floor', 'June Alder', 295), //
-  'hamaki': ('شباك قديم', 'يحيى فؤاد', 241), 'bohemian': ('Blue Hour', 'North Quay', 354), 'fairuz': ('صباح هادي', 'ليلى منصور', 214), 'massar': ('Telegraph', 'The Low Tides', 270), //
-  'wust': ('Marble', 'Ode & Ivory', 252), 'weeknd': ('Night Bus', 'Kite Theory', 200), 'daft': ('Carousel', 'Palm Radio', 369),
+  'yellow': ('Paper Suns', 'Ode & Ivory', 267), 'bakht': ('Concrete Garden', 'Kasr', 194), 'umm': ('Long Way Round', 'Mina Sorrel', 283), 'hello': ('Second Floor', 'Mina Sorrel', 295), //
+  'hamaki': ('شباك قديم', 'يحيى فؤاد', 241), 'bohemian': ('Blue Hour', 'Mina Sorrel', 354), 'fairuz': ('صباح هادي', 'ليلى منصور', 214), 'massar': ('Telegraph', 'The Low Tides', 270), //
+  'wust': ('Marble', 'Ode & Ivory', 252), 'weeknd': ('Night Bus', 'Kite Theory, Mina Sorrel', 200), 'daft': ('Carousel', 'Palm Radio', 369),
 };
 const _names = made ? _made : _real;
 const _real = {
