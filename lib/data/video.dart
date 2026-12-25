@@ -42,6 +42,24 @@ class VideoPlace {
     return null;
   }
 
+  /// Those of [all] that play as soon as they're tapped, more of them each
+  /// time. What's been given stays where it is.
+  Stream<List<Song>> whole(List<Song> all, {int most = 40}) async* {
+    var out = const <Song>[], i = 0;
+    final asked = <int, Future<(int, Song?)>>{};
+    while (out.length < most && (i < all.length || asked.isNotEmpty)) {
+      while (i < all.length && asked.length < 10) {
+        final n = i++, s = all[n];
+        asked[n] = s.whole != null || s.at(From.youtube) != null
+            ? Future.value((n, s))
+            : find(s).then((v) => (n, v == null ? null : s.having(v)), onError: (_) => (n, null));
+      }
+      final (n, s) = await Future.any(asked.values);
+      unawaited(asked.remove(n));
+      if (s != null) yield out = [...out, s];
+    }
+  }
+
   Source _found(String id) => Source(From.youtube, id, matched: DateTime.now().millisecondsSinceEpoch ~/ 86400000);
 
   /// Everyone who sings on [s], under the numbers Deezer has for them.

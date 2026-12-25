@@ -127,7 +127,15 @@ class Places {
   /// Songs for a mood: the ones that many people have put in lists of that
   /// name. One list is one person's taste, and six of them agree on something.
   Future<List<Song>> mood(List<String> names) async {
-    final found = await Future.wait([for (final n in names) lists(n).then((l) => l, onError: (Object e) => e is NetTrouble && e.kind == Trouble.offline ? throw e : const <Listing>[])]);
+    Object? down;
+    final found = await Future.wait([
+      for (final n in names)
+        lists(n).then((l) => l, onError: (Object e) {
+          down = e;
+          return const <Listing>[];
+        }),
+    ]);
+    if (down != null && found.every((l) => l.isEmpty)) throw down!;
     final pick = [for (final l in found) ...l.where((x) => x.count >= 15).take(names.length > 1 ? 4 : 7)].take(8);
     final all = await Future.wait([
       for (final l in pick)
@@ -140,8 +148,18 @@ class Places {
         score.update(s.id, (x) => x + 1, ifAbsent: () => .4 * s.weight - i * .002);
       }
     }
-    final order = score.keys.toList()..sort((a, b) => score[b]!.compareTo(score[a]!));
-    return spread(gather(const [], [for (final id in order.take(120)) by[id]!]), most: 4).take(80).toList();
+    // Someone's stray favourite is on one list, and however famous it is, none
+    // of the others have its singer.
+    String who(Song s) => bones(people(s.artist).firstOrNull ?? s.artist);
+    final on = <String, int>{};
+    for (final l in all) {
+      for (final w in {for (final s in l) who(s)}) {
+        on.update(w, (x) => x + 1, ifAbsent: () => 1);
+      }
+    }
+    final agreed = [for (final id in score.keys) if (on[who(by[id]!)]! > 1) id];
+    final order = (agreed.length < 25 ? score.keys.toList() : agreed)..sort((a, b) => score[b]!.compareTo(score[a]!));
+    return spread(gather(const [], [for (final id in order.take(240)) by[id]!]), most: 4).take(160).toList();
   }
 
   /// Who else is listened to by those who listen to this singer.
@@ -203,6 +221,12 @@ class Places {
   Future<List<Song>> given() async => [
     for (final t in _data(await net.json(Uri.https('api.audius.co', '/v1/tracks/trending', {'app_name': 'Saltana', 'limit': '100'}))))
       if (audiusSong(t) case final s? when s.keepable != null && s.seconds < 600) s,
+  ];
+
+  /// Free, full songs of one kind.
+  Future<List<Song>> kind(String name) async => [
+    for (final t in _data(await net.json(Uri.https('api.audius.co', '/v1/tracks/trending', {'app_name': 'Saltana', 'genre': name, 'time': 'month', 'limit': '100'}))))
+      if (audiusSong(t) case final s? when s.seconds < 600) s,
   ];
 
   /// The same song as other places know it: its cover, its length, its number.

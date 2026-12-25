@@ -485,12 +485,12 @@ class Player extends Notifier<Playing> {
     final near = [
       if (back) for (var i = state.at - 1; i >= 0; i--) i else for (var i = state.at + 1; i < q.length; i++) i,
     ];
-    for (var n = 0; n < min(near.length, 16); n += 4) {
-      final four = near.skip(n).take(4).toList();
-      final ways = await Future.wait([for (final s in [for (final i in four) q[i]]) _way(lib.known(s)).then((w) => w, onError: (_) => null)]);
+    for (var n = 0; n < min(near.length, 40); n += 8) {
+      final some = near.skip(n).take(8).toList();
+      final ways = await Future.wait([for (final s in [for (final i in some) q[i]]) _way(lib.known(s)).then((w) => w, onError: (_) => null)]);
       if (ticket != _ticket || !ref.mounted) return null;
       final k = ways.indexWhere((w) => w != null && (w.$1 != How.video || !_away));
-      if (k >= 0) return four[k];
+      if (k >= 0) return some[k];
     }
     return null;
   }

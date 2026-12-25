@@ -27,7 +27,7 @@ The songs, singers, words and covers in the pictures and the film are invented, 
 - **Tap and it plays.** From the phone if the song is there, then from artists who give their music away, then through YouTube's own player. Always the whole song, never a sample. A list passes over a song it can't find in full, and one tapped by itself can be found with one button, once.
 - **Goes on by itself** with songs like the last one when the list ends.
 - **Made for you.** Suggested songs, a mix for each favourite singer, new albums from them and singers like them. It's worked out on the phone from hearts, plays and skips; there's no profile on a server.
-- **Favourites** for songs and singers, and ten moods to pick from.
+- **Favourites** for songs and singers, and twelve moods to pick from, filled with songs that play as soon as they're tapped.
 - **Offline.** Songs whose artists allow it can be saved, and so can everything already on the phone. A whole list saves with one tap.
 - **Lyrics** that follow the song, and jump to any line you tap.
 - **Any link.** Paste or share a public song, album, singer or playlist from Spotify, Apple Music, YouTube or Deezer, or a song from SoundCloud or Genius.
