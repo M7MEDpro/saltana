@@ -11,16 +11,20 @@ import '../core/words.dart';
 import '../data/downloads.dart';
 import '../data/library.dart';
 import '../data/settings.dart';
+import '../data/stash.dart';
 import 'actions.dart';
 import 'lyrics.dart' show Toggle;
 import 'shell.dart';
+
+/// Megabytes to choose from for the songs kept for offline.
+const rooms = [0, 250, 500, 1024, 2048, 5120];
 
 class SettingsPage extends ConsumerWidget {
   const SettingsPage({super.key});
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final w = context.w, s = context.skin, set = ref.watch(settingsProvider), to = ref.read(settingsProvider.notifier), phone = ref.read(phoneProvider);
-    final bytes = ref.watch(libraryProvider.select((l) => l.bytes));
+    final bytes = ref.watch(libraryProvider.select((l) => l.bytes)), stashed = ref.watch(libraryProvider.select(Stash.used));
     return Sheaf(
       title: w.settings,
       after: 30,
@@ -36,6 +40,17 @@ class SettingsPage extends ConsumerWidget {
               at: set.lang == null ? 0 : (set.lang == 'ar' ? 1 : 2),
               onPick: (i) => to.set(set.copy(lang: () => const [null, 'ar', 'en'][i])),
             ),
+            Heading(w.offline),
+            Chips(
+              [for (final n in rooms) w.room(n)],
+              at: rooms.indexOf(set.room),
+              onPick: (i) {
+                to.set(set.copy(room: rooms[i]));
+                unawaited(ref.read(stashProvider).run());
+              },
+            ),
+            Padding(padding: const EdgeInsets.fromLTRB(20, 8, 20, 0), child: Text(w.offlineSub, style: tx(14, color: s.soft, height: 1.5))),
+            if (stashed > 0) PlainRow(min: 48, title: w.filled, onTap: null, end: Padding(padding: const EdgeInsetsDirectional.only(end: 14), child: Text(w.size(stashed), style: tx(15.5, color: s.soft)))),
             Heading(w.saves),
             PlainRow(
               min: 54,

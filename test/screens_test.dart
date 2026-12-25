@@ -4,6 +4,7 @@ import 'package:saltana/core/bits.dart';
 import 'package:saltana/core/art.dart';
 import 'package:saltana/core/words.dart';
 import 'package:saltana/data/library.dart';
+import 'package:saltana/data/settings.dart';
 import 'package:saltana/data/song.dart';
 import 'package:saltana/player/deck.dart';
 import 'package:saltana/player/player.dart';
@@ -262,6 +263,20 @@ void main() {
     expect(await way('Spotify أو Deezer', TextDirection.rtl), TextDirection.rtl);
     expect(await way('تملي معاك', TextDirection.ltr), TextDirection.rtl);
     expect(await way('1999', TextDirection.rtl), TextDirection.rtl);
+  });
+
+  testWidgets('the room for offline songs is chosen in the settings', (t) async {
+    final a = Studio(t);
+    await a.open();
+    await t.tap(find.bySemanticsLabel('الإعدادات'));
+    await a.calm();
+    expect(find.text('أغاني من غير نت'), findsOneWidget);
+    expect(a.c.read(settingsProvider).room, 250);
+    await t.ensureVisible(find.text('1 جيجا'));
+    await t.tap(find.text('1 جيجا'));
+    await a.calm();
+    expect(a.c.read(settingsProvider).room, 1024);
+    await a.close();
   });
 
   testWidgets('no permission says what to do about it', (t) async {

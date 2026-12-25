@@ -232,6 +232,10 @@ class Words {
   String get saves => _('التنزيل', 'Saving');
   String get wifiOnly => _('نزّل على Wi-Fi بس', 'Only save on Wi-Fi');
   String get space => _('المساحة', 'Space used');
+  String get offline => _('أغاني من غير نت', 'Songs for offline');
+  String get offlineSub => _('بيحفظ لوحده على Wi-Fi من الأغاني اللي بتحبها والقريب منها، وبيجدّدها كل كام يوم. الأغاني اللي أصحابها سامحين بحفظها بس.', 'Fills itself on Wi-Fi with songs you love and ones like them, and changes them every few days. Only songs whose makers let them be saved.');
+  String get filled => _('اتحفظ لحد دلوقتي', 'Filled so far');
+  String room(int mb) => mb == 0 ? _('مقفول', 'Off') : mb < 1024 ? _('$mb ميجا', '$mb MB') : _('${mb ~/ 1024} جيجا', '${mb ~/ 1024} GB');
   String get playing => _('التشغيل', 'Playback');
   String get goOn => _('كمّل على ذوقي', 'Keep playing to my taste');
   String get goOnSub => _('بعد ما الأغنية أو القايمة تخلص', 'After a song or a playlist ends');

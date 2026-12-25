@@ -7,7 +7,7 @@ enum Look { phone, light, dark }
 
 @immutable
 class Settings {
-  const Settings({this.lang, this.look = Look.phone, this.key, this.wifiOnly = true, this.big = false, this.typed = const [], this.goOn = true});
+  const Settings({this.lang, this.look = Look.phone, this.key, this.wifiOnly = true, this.big = false, this.typed = const [], this.goOn = true, this.room = 250});
 
   /// 'ar', 'en', or the phone's own when null.
   final String? lang;
@@ -25,16 +25,20 @@ class Settings {
   /// Whether songs like the last one follow when a list runs out.
   final bool goOn;
 
+  /// Megabytes the app may fill by itself with songs for when there's no net.
+  final int room;
+
   /// The last things searched for.
   final List<String> typed;
 
-  Settings copy({String? Function()? lang, Look? look, String? Function()? key, bool? wifiOnly, bool? big, bool? goOn, List<String>? typed}) => Settings(
+  Settings copy({String? Function()? lang, Look? look, String? Function()? key, bool? wifiOnly, bool? big, bool? goOn, int? room, List<String>? typed}) => Settings(
     lang: lang == null ? this.lang : lang(),
     look: look ?? this.look,
     key: key == null ? this.key : key(),
     wifiOnly: wifiOnly ?? this.wifiOnly,
     big: big ?? this.big,
     goOn: goOn ?? this.goOn,
+    room: room ?? this.room,
     typed: typed ?? this.typed,
   );
 }
@@ -53,6 +57,7 @@ class SettingsKeeper extends Notifier<Settings> {
       wifiOnly: j['wifiOnly'] != false,
       big: j['big'] == true,
       goOn: j['goOn'] != false,
+      room: j['room'] as int? ?? 250,
       typed: [...?(j['typed'] as List?)?.whereType<String>()],
     );
   }
@@ -66,6 +71,7 @@ class SettingsKeeper extends Notifier<Settings> {
       'wifiOnly': s.wifiOnly,
       'big': s.big,
       'goOn': s.goOn,
+      'room': s.room,
       'typed': s.typed,
     });
   }

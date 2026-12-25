@@ -60,6 +60,12 @@ final downloadsProvider = NotifierProvider<Downloads, Map<String, Getting>>(Down
 class Downloads extends Notifier<Map<String, Getting>> {
   static const _atOnce = 2;
   final _busy = <String, http.Client>{};
+
+  /// The one the app is getting by itself. Nobody asked for it, so nobody's
+  /// told when it doesn't come, and it isn't tried again and again.
+  String? _own;
+  String? get own => _own;
+  Completer<bool>? _got;
   Timer? _again;
   int _tries = 0;
 
@@ -91,7 +97,8 @@ class Downloads extends Notifier<Map<String, Getting>> {
     final changed = m.length != state.length || !m.keys.every(state.containsKey);
     state = m;
     final songs = ref.read(libraryProvider).of(m.keys);
-    if (changed) _store.write('downloads', () => [for (final s in songs) s.toJson()]);
+    if (changed) _store.write('downloads', () => [for (final s in songs) if (s.id != _own) s.toJson()]);
+    if (_own != null && !m.containsKey(_own)) _over(_library.kept.containsKey(_own));
   }
 
   /// How many of [songs] can be saved and now will be.
@@ -99,9 +106,20 @@ class Downloads extends Notifier<Map<String, Getting>> {
     final lib = ref.read(libraryProvider.notifier), next = {...state};
     var n = 0;
     for (final s in songs) {
-      final here = ref.read(libraryProvider);
+      final here = ref.read(libraryProvider), was = here.copyOf(s);
+      if (was != null && was.auto) {
+        // Here already, and from now on it's the listener's to keep.
+        lib.keep(here.idOf(s), Kept(was.file, was.bytes, art: was.art));
+        n++;
+        continue;
+      }
       if (here.offline(s) || here.known(s).keepable == null && s.keepable == null) continue;
       final id = lib.remember(s).id;
+      if (id == _own) {
+        // Now it's the listener's, and stays.
+        _over(true);
+        n++;
+      }
       if (next.containsKey(id)) continue;
       next[id] = const Getting(wait: Wait.turn);
       n++;
@@ -109,6 +127,26 @@ class Downloads extends Notifier<Map<String, Getting>> {
     _set(next);
     go();
     return n;
+  }
+
+  Library get _library => ref.read(libraryProvider);
+
+  /// Gets one song for the room that fills itself, and says when it's done with
+  /// it. False when there's no use in going on to another.
+  Future<bool> fetch(Song s) async {
+    final id = ref.read(libraryProvider.notifier).remember(s).id;
+    if (_own != null || state.containsKey(id)) return true;
+    _own = id;
+    final got = _got = Completer();
+    _set({...state, id: const Getting(wait: Wait.turn)});
+    go();
+    return got.future;
+  }
+
+  void _over(bool on) {
+    _own = null;
+    _got?.complete(on);
+    _got = null;
   }
 
   void cancel(String id) {
@@ -132,6 +170,8 @@ class Downloads extends Notifier<Map<String, Getting>> {
       final costs = await ref.read(phoneProvider).metered().catchError((_) => false);
       if (!ref.mounted) return;
       if (costs) {
+        if (_own case final id? when !_busy.containsKey(id)) _mark(id, const Getting(wait: Wait.wifi));
+        if (state.isEmpty) return;
         _set({for (final id in state.keys) id: Getting(done: state[id]!.done, wait: _busy.containsKey(id) ? null : Wait.wifi)});
         _later();
         return;
@@ -151,7 +191,17 @@ class Downloads extends Notifier<Map<String, Getting>> {
   }
 
   void _mark(String id, Getting g) {
-    if (state.containsKey(id)) state = {...state, id: g};
+    if (!state.containsKey(id)) return;
+    if (id != _own || g.wait == null) {
+      state = {...state, id: g};
+      return;
+    }
+    // One that's gone says nothing about the rest. No net or no room does.
+    final on = g.wait == Wait.gone;
+    _own = null;
+    cancel(id);
+    _got?.complete(on);
+    _got = null;
   }
 
   Future<void> _get(String id) async {
@@ -195,7 +245,7 @@ class Downloads extends Notifier<Map<String, Getting>> {
       part.renameSync(_store.file('songs/$name').path);
       final art = await _art(song, client);
       if (!ref.mounted) return;
-      ref.read(libraryProvider.notifier).keep(id, Kept(name, at, art: art));
+      ref.read(libraryProvider.notifier).keep(id, Kept(name, at, art: art, auto: id == _own, day: DateTime.now().millisecondsSinceEpoch ~/ Duration.millisecondsPerDay));
       _set({...state}..remove(id));
       _tries = 0;
       // The words come along, but the song doesn't wait for them.

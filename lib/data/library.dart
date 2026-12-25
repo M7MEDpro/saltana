@@ -31,12 +31,16 @@ class Playlist {
 /// A copy on this phone.
 @immutable
 class Kept {
-  const Kept(this.file, this.bytes, {this.art});
+  const Kept(this.file, this.bytes, {this.art, this.auto = false, this.day = 0});
   final String file;
   final int bytes;
   final String? art;
-  Map<String, dynamic> toJson() => {'file': file, 'bytes': bytes, 'art': ?art};
-  factory Kept.of(Map j) => Kept(j['file'] as String, j['bytes'] as int, art: j['art'] as String?);
+
+  /// Saved by the app itself, into the room it was given, and since which day.
+  final bool auto;
+  final int day;
+  Map<String, dynamic> toJson() => {'file': file, 'bytes': bytes, 'art': ?art, if (auto) 'auto': true, if (auto) 'day': day};
+  factory Kept.of(Map j) => Kept(j['file'] as String, j['bytes'] as int, art: j['art'] as String?, auto: j['auto'] == true, day: j['day'] as int? ?? 0);
 }
 
 /// What's been done with a song: heard through, passed over, and the day of

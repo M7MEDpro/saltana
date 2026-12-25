@@ -19,6 +19,7 @@ import '../core/words.dart';
 import '../data/downloads.dart';
 import '../data/library.dart';
 import '../data/song.dart';
+import '../data/stash.dart';
 import '../player/deck.dart';
 import '../player/player.dart';
 import 'lyrics.dart';
@@ -841,7 +842,7 @@ class _Quiet extends ConsumerWidget {
           if (words) IconTap(Ic.words, label: w.lyrics, onTap: () => ref.read(stageProvider.notifier).words(true), size: 23, color: s.soft),
           if (kept || getting != null || known.keepable != null)
             Press(
-              onTap: kept ? null : () => getting != null ? ref.read(downloadsProvider.notifier).cancel(id) : ref.read(downloadsProvider.notifier).add([song]),
+              onTap: kept ? null : () => getting != null ? ref.read(stashProvider).stop(id) : ref.read(downloadsProvider.notifier).add([song]),
               label: kept
                   ? w.onPhone
                   : getting != null

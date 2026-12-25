@@ -13,6 +13,7 @@ import '../data/downloads.dart';
 import '../data/library.dart';
 import '../data/match.dart';
 import '../data/song.dart';
+import '../data/stash.dart';
 import '../player/player.dart';
 import 'actions.dart';
 import 'lists.dart';
@@ -98,11 +99,11 @@ class _SongSheet extends ConsumerWidget {
           ],
           if (kept)
             row(Ic.bin, w.dropSong, () => done(() {
-              librarian.unkeep(id);
+              ref.read(stashProvider).drop(id);
               notes.say(w.dropped);
             }))
           else if (getting != null)
-            row(Ic.x, w.stopSaving, () => done(() => downloads.cancel(id)))
+            row(Ic.x, w.stopSaving, () => done(() => ref.read(stashProvider).stop(id)))
           else if (free != null)
             row(Ic.save, w.saveSong, () => done(() {
               downloads.add([song]);

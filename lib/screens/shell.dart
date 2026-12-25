@@ -13,6 +13,8 @@ import '../core/press.dart';
 import '../core/skin.dart';
 import '../core/words.dart';
 import '../data/downloads.dart';
+import '../data/library.dart';
+import '../data/stash.dart';
 import '../player/player.dart';
 import 'actions.dart';
 import 'bring.dart';
@@ -62,12 +64,21 @@ class Shell extends ConsumerStatefulWidget {
 
 class _ShellState extends ConsumerState<Shell> with WidgetsBindingObserver {
   final _seen = {0};
+  Timer? _fill;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) => _shared());
+    // What's kept for offline follows what's played, once things are quiet.
+    ref.listenManual(libraryProvider.select((l) => (l.liked, l.counts)), (_, _) => _stash());
+    _stash();
+  }
+
+  void _stash() {
+    _fill?.cancel();
+    _fill = Timer(const Duration(seconds: 15), () => unawaited(ref.read(stashProvider).run()));
   }
 
   /// Sharing a playlist from Spotify to here opens it here.
@@ -79,6 +90,7 @@ class _ShellState extends ConsumerState<Shell> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _fill?.cancel();
     super.dispose();
   }
 
@@ -88,6 +100,7 @@ class _ShellState extends ConsumerState<Shell> with WidgetsBindingObserver {
     if (s == AppLifecycleState.resumed) {
       ref.read(playerProvider.notifier).away(false);
       unawaited(_shared());
+      _stash();
     }
   }
 

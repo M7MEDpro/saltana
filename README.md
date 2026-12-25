@@ -28,7 +28,7 @@ The songs, singers, words and covers in the pictures and the film are invented, 
 - **Goes on by itself.** Tap a song and the next ones go with it, picked by what you like, play and skip. After an album or a playlist the same happens at its end. With the phone locked it picks from songs that play that way.
 - **Made for you.** Suggested songs, a mix for each favourite singer, new albums from them and singers like them. It's worked out on the phone from hearts, plays and skips; there's no profile on a server.
 - **Favourites** for songs and singers, and twelve moods to pick from, filled with songs that play as soon as they're tapped.
-- **Offline.** Songs whose artists allow it can be saved, and so can everything already on the phone. A whole list saves with one tap.
+- **Offline.** Songs whose artists allow it can be saved, and so can everything already on the phone. A whole list saves with one tap. The app also fills a room of its own on Wi-Fi, 250 MB unless you pick another size: songs you love that may be saved, then ones like them, looked at again every three days when the app is opened.
 - **Lyrics** that follow the song, and jump to any line you tap.
 - **Any link.** Paste or share a public song, album, singer or playlist from Spotify, Apple Music, YouTube or Deezer, or a song from SoundCloud or Genius.
 - Sleep timer, queue, light and dark, and controls on the lock screen.
