@@ -10,7 +10,6 @@ import 'fakes.dart';
 
 const mb = 1048576;
 const words = ['River', 'Lantern', 'Copper', 'Monday', 'Harbour', 'Feather', 'Marble', 'Orchard', 'Signal', 'Velvet', 'Canyon', 'Thunder'];
-const makers = ['Olga', 'Bram', 'Teresa', 'Kofi', 'Yuki', 'Pablo', 'Ingrid', 'Rashid', 'Lena', 'Dimitri', 'Farah'];
 
 Future<void> until(bool Function() yes) async {
   for (var i = 0; i < 300 && !yes(); i++) {
@@ -142,26 +141,39 @@ void main() {
     expect(c.read(downloadsProvider), isEmpty);
   });
 
-  test('fills up with songs like them, and changes some of those in time', () async {
-    Map<String, Object?> net(List<Map> l) => {'tracks/trending': {'data': l}, '/stream': List.filled(3 * mb, 7)};
-    open(World(net: net([for (var i = 0; i < 6; i++) given('n$i', words[i], i == 5 ? 'Singer z' : makers[i])])));
+  test('adds more by the same singers, nobody else, and changes some in time', () async {
+    Map<String, Object?> net(String n, int from) => {
+      'tracks/search': {'data': [for (var i = 0; i < 4; i++) given('$n$i', words[from + i], i == 3 ? 'Olga' : 'Purrple Cat')]},
+      '/stream': List.filled(3 * mb, 7),
+    };
+    open(World(net: net('n', 0)));
+    for (final x in 'xyz'.split('')) {
+      lib().like(Song(id: 'deezer:$x', title: 'Song $x', artist: 'Purrple Cat', seconds: 60, sources: [Source(From.deezer, x)]));
+    }
+    room(16);
+    await stash().run();
+    expect(auto(), {'audius:n0', 'audius:n1', 'audius:n2'});
+
+    // A week on there are new ones, and a little of the old makes way.
+    w.store.flush();
+    open(World(dir: w.dir, net: net('m', 6)));
+    await stash().run(DateTime.now().add(const Duration(days: 8)));
+    expect(auto().where((x) => x.startsWith('audius:m')), isNotEmpty);
+    expect(auto().where((x) => x.startsWith('audius:n')), isNotEmpty);
+    expect(auto(), isNot(contains('audius:m3')));
+    expect(Stash.used(now()), lessThanOrEqualTo(16 * mb));
+  });
+
+  test('finding nothing is an answer: it does not ask again the same day', () async {
+    open(World(net: {'tracks/search': {'data': <Map>[]}}));
     for (final x in 'xyz'.split('')) {
       lib().like(song(x));
     }
-    room(10);
     await stash().run();
-    // A loved singer's song goes first.
-    expect((auto().length, auto().first), (3, 'audius:n5'));
-    final first = auto();
-
-    // A week on, there's a new list, and a little of the old makes way.
-    w.store.flush();
-    open(World(dir: w.dir, net: net([for (var i = 0; i < 6; i++) given('m$i', words[i + 6], makers[i + 5])])));
-    room(16);
-    await stash().run(DateTime.now().add(const Duration(days: 8)));
-    expect(auto().where((x) => x.startsWith('audius:m')), isNotEmpty);
-    expect(auto().intersection(first), isNotEmpty);
-    expect(Stash.used(now()), lessThanOrEqualTo(16 * mb));
+    final asked = w.net.asked.length;
+    expect(asked, greaterThan(0));
+    await stash().run();
+    expect(w.net.asked.length, asked);
   });
 
   test('is all there after closing', () async {

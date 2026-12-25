@@ -50,7 +50,7 @@ class SettingsPage extends ConsumerWidget {
               },
             ),
             Padding(padding: const EdgeInsets.fromLTRB(20, 8, 20, 0), child: Text(w.offlineSub, style: tx(14, color: s.soft, height: 1.5))),
-            if (stashed > 0) PlainRow(min: 48, title: w.filled, onTap: null, end: Padding(padding: const EdgeInsetsDirectional.only(end: 14), child: Text(w.size(stashed), style: tx(15.5, color: s.soft)))),
+            if (set.room > 0) PlainRow(min: 48, title: w.filled, onTap: null, end: Padding(padding: const EdgeInsetsDirectional.only(end: 14), child: Text(w.size(stashed), style: tx(15.5, color: s.soft)))),
             Heading(w.saves),
             PlainRow(
               min: 54,

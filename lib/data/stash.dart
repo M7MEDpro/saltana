@@ -14,8 +14,8 @@ import 'song.dart';
 final stashProvider = Provider<Stash>(Stash.new);
 
 /// A room on the phone that fills itself: first what the listener plays and
-/// loves most, then songs near it, and only ever ones their makers let be
-/// saved. What they save themselves isn't counted and is never touched.
+/// loves most, then more by the same singers, and only ever ones their makers
+/// let be saved. What they save themselves isn't counted and is never touched.
 class Stash {
   Stash(this.ref);
   final Ref ref;
@@ -88,7 +88,8 @@ class Stash {
     if (day - (was['day'] as int? ?? 0) >= every) {
       final plan = await _look(at);
       if (!ref.mounted) return;
-      if (plan.isNotEmpty) {
+      // Finding nothing is an answer too, and there's no use asking again today.
+      if (plan != null) {
         // New ones go before the ones that are here already, or were.
         final had = {for (final s in plan) if (_lib.offline(s)) s};
         _write(day: day, plan: [...plan.where((s) => !had.contains(s)), ...had]);
@@ -128,22 +129,20 @@ class Stash {
     return [for (final (s, _) in all) s];
   }
 
-  /// Songs near that: more by the same people, and then what's most played of
-  /// what's given away, with the listener's own singers first.
-  Future<List<Song>> _look(DateTime at) async {
-    final places = ref.read(placesProvider), who = <String>[];
-    for (final s in _loved(at)) {
-      if (who.length < 4 && !who.any((w) => sameArtist(w, s.artist))) who.add(s.artist);
-    }
-    final [given, ...more] = await Future.wait([
-      places.given().then((l) => l, onError: (_) => const <Song>[]),
-      for (final w in who)
-        places.audius(w).then((l) => [for (final s in l) if (s.keepable != null && s.seconds < 600 && sameArtist(s.artist, w)) s], onError: (_) => const <Song>[]),
+  /// More by the singers the listener goes back to. Nothing by strangers: a
+  /// phone full of songs nobody asked for is worse than room to spare.
+  Future<List<Song>?> _look(DateTime at) async {
+    final places = ref.read(placesProvider);
+    var down = false;
+    final all = await Future.wait([
+      for (final (who, _) in favourites(_lib, at).take(8))
+        places.audius(who).then((l) => [for (final s in l) if (s.keepable != null && s.seconds < 600 && sameArtist(s.artist, who)) s], onError: (_) {
+          down = true;
+          return const <Song>[];
+        }),
     ]);
-    final love = {for (final (n, x) in favourites(_lib, at)) bones(n): x};
-    double near(Song s) => love[bones(s.artist)] ?? 0;
-    final rest = [for (final (i, s) in given.indexed) (s, near(s) * 100 - i)]..sort((a, b) => b.$2.compareTo(a.$2));
-    return spread(gather(const [], [for (final l in more) ...l.take(6), for (final (s, _) in rest) s]), most: 6);
+    if (down) return null;
+    return spread(gather(const [], [for (final l in all) ...l.take(12)]), most: 12);
   }
 
   /// Lets some air in, so it isn't the same songs for ever: what's been passed
