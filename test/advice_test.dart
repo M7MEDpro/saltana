@@ -51,6 +51,23 @@ void main() {
     }
   });
 
+  test('what follows a song goes with it, in the order of taste', () {
+    final near = [for (final (i, n) in ['One', 'Two', 'Tired', 'Loved', 'Five', 'Six'].indexed) by('n$i', n)];
+    expect(after(lib(songs: const []), [by('x', 'Seed')], [near], now: now), near);
+    final l = lib(
+      songs: [by('a', 'Loved'), by('b', 'Seed'), by('far', 'Elsewhere'), by('t', 'Tired')],
+      liked: ['deezer:a', 'deezer:b', 'deezer:far'],
+      counts: {'deezer:t': (plays: 0, skips: 4, day: today)},
+      stars: const [Artist('9', 'Loved', null)],
+    );
+    final out = [for (final s in after(l, [by('x', 'Seed')], [near], now: now)) s.artist];
+    expect(out.first, 'Loved');
+    expect(out.where((x) => x != 'Seed').last, 'Tired');
+    // Their own favourites come back too, though not from another world.
+    expect(out, contains('Seed'));
+    expect(out, isNot(contains('Elsewhere')));
+  });
+
   test('a whole page of it from a couple of hearts, and it survives being saved', () async {
     Map<String, Object?> artist(int id, String n) => {'id': id, 'name': n, 'nb_fan': 100, 'picture_big': 'p$id'};
     final net = FakeNet({

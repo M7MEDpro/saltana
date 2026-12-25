@@ -74,7 +74,7 @@ class _BringPageState extends ConsumerState<BringPage> {
       if (!mounted || mine != _ticket) return;
       // One song needs no page of its own. It's what they wanted to hear.
       if (b.songs.length == 1 && !link.many || b.songs.length == 1 && link.from == 'short') {
-        unawaited(playOne(ref, b.songs.first));
+        unawaited(playRadio(ref, b.songs.first));
         if (widget.text != null) return Navigator.pop(context);
       }
       setState(() {

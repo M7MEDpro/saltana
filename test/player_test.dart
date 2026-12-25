@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -121,15 +122,70 @@ void main() {
 
   test('goes on with songs like the last, and only ones it has all of', () async {
     open(World(net: like(['quiet', 'river']), table: ''));
-    c.read(libraryProvider.notifier).put(c.read(libraryProvider.notifier).remember(song('101', free: true)));
+    c.read(libraryProvider.notifier).put(c.read(libraryProvider.notifier).remember(song('101', free: true).copy(title: 'Song river', artist: 'Singer river')));
     await p().play([free[0]]);
     for (var i = 0; i < 100 && now().queue.length < 2; i++) {
       await settle();
     }
-    expect(now().queue.map((s) => s.title), ['Song a', 'Song 101']);
+    expect(now().queue.map((s) => s.title), ['Song a', 'Song river']);
     w.sound.end();
     await settle();
-    expect(now().song!.title, 'Song 101');
+    expect(now().song!.title, 'Song river');
+  });
+
+  test('a song put on while others were being looked for gets its own', () async {
+    open(World(net: like(['quiet', 'river']), table: ''));
+    c.read(libraryProvider.notifier).put(c.read(libraryProvider.notifier).remember(song('101', free: true).copy(title: 'Song river', artist: 'Singer river')));
+    unawaited(p().play([free[0]]));
+    await p().play([free[1]]);
+    for (var i = 0; i < 100 && now().queue.length < 2; i++) {
+      await settle();
+    }
+    expect(now().queue.map((s) => s.title), ['Song b', 'Song river']);
+  });
+
+  test('with the phone locked it goes on with what plays that way', () async {
+    open(World(net: like(['quiet', 'river']), table: ''));
+    c.read(libraryProvider.notifier).put(c.read(libraryProvider.notifier).remember(song('100', video: 'videovideo1').copy(title: 'Song quiet', artist: 'Singer quiet')));
+    c.read(libraryProvider.notifier).put(c.read(libraryProvider.notifier).remember(song('mine', file: true)));
+    p().away(true);
+    await p().play([free[0]]);
+    w.sound.end();
+    for (var i = 0; i < 100 && now().song!.title == 'Song a'; i++) {
+      await settle();
+    }
+    expect((now().song!.title, now().on, now().how), ('Song mine', true, How.file));
+    expect(now().queue.map((s) => s.title), isNot(contains('Song quiet')));
+  });
+
+  test('two quick taps at the end never go back to the top', () async {
+    open(World(net: like(['river', 'stone', 'cloud']), table: ''));
+    for (final (i, n) in ['river', 'stone', 'cloud'].indexed) {
+      c.read(libraryProvider.notifier).put(c.read(libraryProvider.notifier).remember(song('${100 + i}', free: true).copy(title: 'Song $n', artist: 'Singer $n')));
+    }
+    await p().play([free[1], free[0]], at: 1);
+    await Future.wait([p().next(), p().next()]);
+    expect(now().at, 3);
+    expect(now().on, isTrue);
+  });
+
+  test('with nothing known to go with it, what is on the phone follows', () async {
+    c.read(libraryProvider.notifier).put(c.read(libraryProvider.notifier).remember(song('mine', file: true)));
+    await p().play([free[0]]);
+    await p().next();
+    expect((now().song!.title, now().how), ('Song mine', How.file));
+  });
+
+  test('a file on the phone comes before a video of the same song', () async {
+    c.read(libraryProvider.notifier).put(c.read(libraryProvider.notifier).remember(Song(id: 'file:1', title: 'Song v', artist: 'Singer v', seconds: 201, sources: const [Source(From.file, 'content://1', url: 'content://1', full: true)])));
+    await p().play([song('v', video: 'videovideo1')], at: 0);
+    expect((now().how, w.sound.what), (How.file, 'content://1'));
+    // One that's only spelt nearly the same isn't it.
+    await p().play([song('y', video: 'videovideo1').copy(title: 'Song vy', artist: 'Singer v')], at: 0);
+    expect(now().how, How.video);
+    // Nor is another singer's song of that name.
+    await p().play([song('w', video: 'videovideo1').copy(title: 'Song v', artist: 'Somebody else')], at: 0);
+    expect(now().how, How.video);
   });
 
   test('stops at the end when told to', () async {

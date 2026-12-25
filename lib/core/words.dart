@@ -232,8 +232,8 @@ class Words {
   String get wifiOnly => _('نزّل على Wi-Fi بس', 'Only save on Wi-Fi');
   String get space => _('المساحة', 'Space used');
   String get playing => _('التشغيل', 'Playback');
-  String get goOn => _('كمّل بأغاني شبهها', 'Keep playing similar songs');
-  String get goOnSub => _('لما الأغاني تخلص', 'When the songs run out');
+  String get goOn => _('كمّل على ذوقي', 'Keep playing to my taste');
+  String get goOnSub => _('بعد ما الأغنية أو القايمة تخلص', 'After a song or a playlist ends');
   String get advanced => _('إعدادات متقدمة', 'Advanced');
   String get credits => _('الأغاني والكلمات منين', 'Where songs and lyrics come from');
   String get keyTitle => _('مفتاح البحث الكامل', 'Full search key');

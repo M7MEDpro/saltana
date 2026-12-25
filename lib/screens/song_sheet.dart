@@ -84,7 +84,7 @@ class _SongSheet extends ConsumerWidget {
             ),
           ),
           Container(height: 1, color: s.line, margin: const EdgeInsets.only(bottom: 4)),
-          row(Ic.mix, w.radio, () => done(() => unawaited(playOne(outer, song)))),
+          row(Ic.mix, w.radio, () => done(() => unawaited(playRadio(outer, song)))),
           row(Ic.plus, w.addTo, () => done(() => unawaited(addToList(under, outer, [song])))),
           if (now != null && lib.idOf(now) != id) ...[
             row(Ic.after, w.playNext, () => done(() {

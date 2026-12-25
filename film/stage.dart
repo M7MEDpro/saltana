@@ -83,7 +83,7 @@ class Told extends Places {
   @override
   Future<List<Song>> songsOn(Album a) => deezer('');
   @override
-  Future<List<Song>> like(Song x) async => ['massar', 'nesena', 'wust', 'bakht', 'ansak'].map(s).toList();
+  Future<List<Song>> like(Song x, {bool close = false, List<String> loved = const []}) async => ['massar', 'nesena', 'wust', 'bakht', 'ansak'].map(s).toList();
   @override
   Future<List<Song>> chart() async => ['ansak', 'massar', 'hamaki', 'wust', 'bakht', 'tamally', 'yunes', 'nesena', 'fairuz', 'umm', 'hello', 'daft'].map(s).toList();
   @override

@@ -106,6 +106,41 @@ List<Song> blend(Library l, List<(double, List<Song>)> stations, {required int s
   return spread(gather(const [], [for (final id in order) if (score[id]! > 0) by[id]!]), most: most);
 }
 
+/// What comes after a song, best first. [near] are the songs that go with it,
+/// and among those it's the listener's own taste that decides: the singers they
+/// love move up, the ones they skip move down, and the songs they love
+/// themselves come back now and then.
+List<Song> after(Library l, List<Song> seeds, List<List<Song>> near, {required DateTime now}) {
+  String who(String a) => bones(people(a).firstOrNull ?? a);
+  final top = favourites(l, now), most = top.firstOrNull?.$2 ?? 1, love = {for (final (n, x) in top) bones(n): x / most};
+  final tired = <String, int>{}, score = <String, double>{}, by = <String, Song>{};
+  for (final e in l.counts.entries) {
+    final s = l.songs[e.key];
+    if (s != null && e.value.skips > e.value.plays) tired.update(who(s.artist), (n) => n + 1, ifAbsent: () => 1);
+  }
+  double taste(Song s) => (love[who(s.artist)] ?? 0) * .8 - (tired[who(s.artist)] ?? 0) * .5;
+  for (final list in near) {
+    for (final (i, x) in list.indexed) {
+      final s = l.known(x);
+      by.putIfAbsent(s.id, () => s);
+      score.update(s.id, (v) => v + .4, ifAbsent: () => 1 / (1 + i * .05) + taste(s) + fondness(l, s, now).clamp(-1, 1) * .3);
+    }
+  }
+  final around = {for (final s in [...seeds, ...by.values]) who(s.artist)};
+  final loved = [
+    for (final s in l.of({...l.liked, ...l.counts.keys}))
+      if (!by.containsKey(s.id) && around.contains(who(s.artist)) && fondness(l, s, now) > .5) (s, fondness(l, s, now)),
+  ]..sort((a, b) => b.$2.compareTo(a.$2));
+  final others = by.keys.toList()..sort((a, b) => score[b]!.compareTo(score[a]!));
+  // One that's known to be loved for every three that may be new.
+  final all = <Song>[];
+  for (var i = 0; i < others.length || i < loved.length * 3; i++) {
+    if (i < others.length) all.add(by[others[i]]!);
+    if (i % 3 == 2 && i ~/ 3 < loved.length) all.add(loved[i ~/ 3].$1);
+  }
+  return all;
+}
+
 /// Everything the home page suggests, made once a day.
 Future<Advice> advise(Places p, Library l, {DateTime? now}) async {
   final at = now ?? DateTime.now(), day = at.millisecondsSinceEpoch ~/ 86400000;

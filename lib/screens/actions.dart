@@ -9,6 +9,7 @@ import '../core/motion.dart';
 import '../core/words.dart';
 import '../data/downloads.dart';
 import '../data/library.dart';
+import '../data/settings.dart';
 import '../data/song.dart';
 import '../data/store.dart';
 import '../player/player.dart';
@@ -41,8 +42,14 @@ Future<void> playAll(WidgetRef ref, List<Song> songs, {int? at, String? name, bo
   await boxOf(ref).read(playerProvider.notifier).play(songs, at: at, name: name, shuffle: shuffle);
 }
 
-/// One song, and then others like it.
-Future<void> playOne(WidgetRef ref, Song s) => playAll(ref, [s]);
+/// One song, and then others that go with it and with the listener's taste.
+Future<void> playRadio(WidgetRef ref, Song s) => playAll(ref, [s]);
+
+/// The same for one tapped among others that only happen to be next to it.
+/// Told not to go on by itself, or for one that's on the phone, it's the rest
+/// of [all] that follows.
+Future<void> playOne(WidgetRef ref, List<Song> all, int i, {String? name}) =>
+    ref.read(settingsProvider).goOn && !ref.read(libraryProvider).offline(all[i]) ? playRadio(ref, all[i]) : playAll(ref, all, at: i, name: name);
 
 /// For asking after a wait, when whatever was tapped may be gone.
 ProviderContainer boxOf(WidgetRef ref) => ProviderScope.containerOf(ref.context, listen: false);

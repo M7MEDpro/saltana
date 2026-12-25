@@ -144,7 +144,7 @@ class _HomeState extends ConsumerState<Home> {
     final recent = lib.of(lib.recent.take(12));
     for (final (i, x) in recent.indexed) {
       if (tiles.length >= 6) break;
-      tiles.add((Cover(x, size: 56, radius: 0), x.title, () => playAll(ref, recent, at: i, name: w.recent)));
+      tiles.add((Cover(x, size: 56, radius: 0), x.title, () => playOne(ref, recent, i, name: w.recent)));
     }
     if (tiles.length.isOdd) tiles.removeLast();
 
@@ -260,7 +260,7 @@ class _HomeState extends ConsumerState<Home> {
                 itemCount: top.length.clamp(0, 10),
                 itemBuilder: (_, i) => Settle(
                   i: i,
-                  child: SongRow(top[i], number: i + 1, onTap: () => playAll(ref, top, at: i, name: w.chart(country)), onMore: () => openSong(context, ref, top[i])),
+                  child: SongRow(top[i], number: i + 1, onTap: () => playOne(ref, top, i, name: w.chart(country)), onMore: () => openSong(context, ref, top[i])),
                 ),
               ),
               if (top.length > 10)
@@ -317,7 +317,7 @@ class ChartPage extends ConsumerWidget {
         SliverToBoxAdapter(child: PlayRow(onPlay: () => playAll(ref, all, name: name), onMix: () => playAll(ref, all, name: name, shuffle: true))),
         SliverList.builder(
           itemCount: all.length,
-          itemBuilder: (_, i) => SongRow(all[i], number: i + 1, onTap: () => playAll(ref, all, at: i, name: name), onMore: () => openSong(context, ref, all[i])),
+          itemBuilder: (_, i) => SongRow(all[i], number: i + 1, onTap: () => playOne(ref, all, i, name: name), onMore: () => openSong(context, ref, all[i])),
         ),
       ],
     );

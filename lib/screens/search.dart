@@ -150,8 +150,7 @@ class _SearchState extends ConsumerState<Search> {
     _focus.unfocus();
     // What follows a song should be like it, not whatever else the search
     // turned up.
-    final alone = _chip != _freeChip && ref.read(settingsProvider).goOn && !ref.read(libraryProvider).offline(all[i]);
-    unawaited(alone ? playOne(ref, all[i]) : playAll(ref, all, at: i, name: _asked));
+    unawaited(_chip == _freeChip ? playAll(ref, all, at: i, name: _asked) : playOne(ref, all, i, name: _asked));
   }
 
   @override

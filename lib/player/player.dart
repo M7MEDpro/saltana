@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../data/advice.dart';
 import '../data/downloads.dart';
 import '../data/library.dart';
 import '../data/match.dart';
@@ -269,7 +270,15 @@ class Player extends Notifier<Playing> {
   Future<void> next({bool tapped = true}) async {
     if (state.queue.isEmpty) return;
     // Songs like these come after the last one, unless it's told not to.
-    if (state.at + 1 >= state.queue.length) await _grow();
+    final first = state.queue.first;
+    while (state.at + 1 >= state.queue.length) {
+      final n = state.queue.length;
+      // The first of them will do, the rest can come while it plays.
+      await Future.any([_grow(), _some.future]);
+      // Something else was put on meanwhile.
+      if (state.queue.firstOrNull != first) return;
+      if (state.queue.length == n) break;
+    }
     if (state.at + 1 < state.queue.length) {
       state = state.copy(at: state.at + 1);
     } else if (state.again == Again.all || tapped && state.queue.length > 1) {
@@ -521,37 +530,79 @@ class Player extends Notifier<Playing> {
 
   Future<void>? _growing;
 
-  /// Adds songs like the ones playing to the end of the queue, and only ones
-  /// there's all of.
-  Future<void> _grow() => _growing ??= _more().whenComplete(() => _growing = null);
-  Future<void> _more() async {
-    if (_away || state.again != Again.no || state.queue.isEmpty || !ref.read(settingsProvider).goOn) return;
-    final last = state.queue.last, seeds = <Song>[];
+  /// Adds songs to the listener's taste that go with the ones playing, and only
+  /// ones there's all of.
+  Future<void> _grow() => _growing ??= _company().whenComplete(() => _growing = null);
+  Future<void> _company() async {
+    // One that was put on meanwhile needs company of its own.
+    while (await _more() && ref.mounted && state.at + 2 >= state.queue.length) {}
+  }
+
+  var _some = Completer<void>();
+  Future<bool> _more() async {
+    if (state.again != Again.no || state.queue.isEmpty || !ref.read(settingsProvider).goOn) return false;
+    var last = state.queue.last;
+    final seeds = <Song>[];
     for (final s in state.queue.reversed.take(12)) {
       if (seeds.length < 3 && !seeds.any((x) => sameArtist(x.artist, s.artist))) seeds.add(s);
     }
-    final all = await Future.wait([for (final s in seeds) ref.read(placesProvider).like(s).then((l) => l, onError: (_) => const <Song>[])]);
-    if (!ref.mounted) return;
-    final lib = ref.read(libraryProvider), near = <Song>[];
-    for (var i = 0; i < 40; i++) {
-      for (final l in all) {
-        if (i < l.length) near.add(l[i]);
-      }
+    final loved = [for (final (n, _) in favourites(ref.read(libraryProvider), DateTime.now()).take(25)) n];
+    final all = await Future.wait([
+      for (final (i, s) in seeds.indexed) ref.read(placesProvider).like(s, close: i == 0, loved: loved).then((l) => l, onError: (_) => const <Song>[]),
+    ]);
+    if (!ref.mounted) return false;
+    final lib = ref.read(libraryProvider), now = DateTime.now();
+    var near = after(lib, seeds, all, now: now);
+    final places = ref.read(placesProvider);
+    if (all.every((l) => l.isEmpty)) {
+      // Nobody knows what goes with this one, so it's down to taste.
+      final some = await Future.wait([
+        for (final (n, _) in favourites(lib, now).take(2))
+          places.singer(n).then<List<Song>>((a) => a == null ? const [] : places.radio(a.id)).then((l) => l, onError: (_) => const <Song>[]),
+      ]);
+      if (!ref.mounted) return false;
+      near = after(lib, seeds, some, now: now);
+    }
+    // With the phone locked, or no net, it's what can be heard that way.
+    final dark = _away;
+    if (dark) near = [for (final s in near) if (_held(lib.known(s)) != null) s];
+    if (dark || near.isEmpty) {
+      near = [...near, ...[for (final s in lib.songs.values) if (lib.offline(s)) s]..shuffle()];
+      if (dark && near.length < 10) near.addAll(await places.given().then((l) => l, onError: (_) => const <Song>[]));
+      if (!ref.mounted) return false;
     }
     bool fresh(Song s) {
       final n = lib.counts[lib.idOf(s)];
-      return (n == null || n.skips <= n.plays) && !state.queue.any((q) => q.id == s.id || sameSong(q, s)) && !lib.recent.take(15).contains(lib.idOf(s));
+      return (n == null || n.skips <= n.plays) && !state.queue.any((q) => q.id == s.id || sameSong(q, s)) && !lib.recent.take(30).contains(lib.idOf(s));
     }
 
-    final wanted = spread([for (final s in gather(const [], near)) if (fresh(s)) lib.known(s)], most: 4), out = <Song>[];
-    for (var i = 0; i < min(wanted.length, 28) && out.length < 8; i += 4) {
+    final wanted = spread([for (final s in gather(const [], near)) if (fresh(s)) lib.known(s)], most: 3), ready = <Song>[];
+    var got = 0;
+    for (var i = 0; i < min(wanted.length, 48) && got < 10; i += 4) {
       final four = wanted.skip(i).take(4).toList();
       final ways = await Future.wait([for (final s in four) _way(s).then((w) => w, onError: (_) => null)]);
-      if (!ref.mounted) return;
-      out.addAll([for (final (k, w) in ways.indexed) if (w != null) four[k]]);
+      if (!ref.mounted) return false;
+      ready.addAll([for (final (k, w) in ways.indexed) if (w != null && (w.$1 != How.video || !_away)) four[k]]);
+      // Nobody twice running. Whoever's left over waits for the next ones.
+      final out = <Song>[];
+      for (var before = state.queue.lastOrNull; before != null; before = out.last) {
+        final k = ready.indexWhere((s) => !sameArtist(s.artist, before!.artist));
+        if (k < 0) break;
+        out.add(ready.removeAt(k));
+      }
+      if (state.queue.isEmpty || state.again != Again.no) return false;
+      if (state.queue.last != last) return true;
+      if (out.isEmpty) continue;
+      got += out.length;
+      last = out.last;
+      _keep(state.copy(queue: [...state.queue, ...out], before: () => state.before == null ? null : [...state.before!, ...out]));
+      final told = _some;
+      _some = Completer();
+      told.complete();
     }
-    if (out.isEmpty || state.queue.isEmpty || state.queue.last != last || state.again != Again.no) return;
-    _keep(state.copy(queue: [...state.queue, ...out], before: () => state.before == null ? null : [...state.before!, ...out]));
+    // A singer nobody is like, or a phone with one singer's songs on it.
+    if (got == 0 && ready.isNotEmpty) _keep(state.copy(queue: [...state.queue, ...ready], before: () => state.before == null ? null : [...state.before!, ...ready]));
+    return false;
   }
 
   Future<void> _use(Voice v, How how, {bool on = true}) async {
@@ -563,16 +614,7 @@ class Player extends Notifier<Playing> {
   /// The best there is: a copy here, the listener's own file, the whole song
   /// from whoever gives it, and then its video.
   Future<(How, String)?> _way(Song s) async {
-    final kept = ref.read(libraryProvider).copyOf(s);
-    if (kept != null) {
-      final f = ref.read(storeProvider).file('songs/${kept.file}');
-      if (f.existsSync()) return (How.file, f.absolute.path);
-      _lib.unkeep(s.id);
-    }
-    if (s.at(From.file) case final f?) {
-      if (!f.url!.startsWith('/') || File(f.url!).existsSync()) return (How.file, f.url!);
-    }
-    if (s.whole case final w?) return (How.stream, w.url!);
+    if (_held(s) case final h?) return h;
     final y = s.at(From.youtube);
     final today = DateTime.now().millisecondsSinceEpoch ~/ Duration.millisecondsPerDay;
     final good = y != null && !_bad.contains(y.id);
@@ -585,6 +627,61 @@ class Player extends Notifier<Playing> {
     return (How.video, found.id);
   }
 
+  /// How [s] plays without a video, which means with the phone locked too.
+  (How, String)? _held(Song s) {
+    final same = [s, ..._twins(s)];
+    for (final x in same) {
+      if (_file(x) case final f?) return (How.file, f);
+    }
+    for (final x in same) {
+      if (x.whole case final w?) return (How.stream, w.url!);
+    }
+    return null;
+  }
+
+  String? _file(Song s) {
+    if (ref.read(libraryProvider).copyOf(s) case final kept?) {
+      final f = ref.read(storeProvider).file('songs/${kept.file}');
+      if (f.existsSync()) return f.absolute.path;
+      _lib.unkeep(s.id);
+    }
+    final f = s.at(From.file)?.url;
+    return f != null && (!f.startsWith('/') || File(f).existsSync()) ? f : null;
+  }
+
+  /// The same song where it's known under another name, so that a video is only
+  /// played when there's nothing else.
+  List<Song> _twins(Song s) {
+    final lib = ref.read(libraryProvider);
+    if (!identical(lib.songs, _songs) || !identical(lib.kept, _kept)) {
+      _songs = lib.songs;
+      _kept = lib.kept;
+      _own = {};
+      for (final x in lib.songs.values) {
+        if (x.whole == null && x.at(From.file) == null && !lib.kept.containsKey(x.id)) continue;
+        (_own[_frames[x.title] ??= nameOf(x.title).frame] ??= []).add(x);
+      }
+    }
+    if (_own.isEmpty) return const [];
+    return [for (final x in _own[_frames[s.title] ??= nameOf(s.title).frame] ?? const <Song>[]) if (x.id != s.id && _surely(x, s)) x];
+  }
+
+  /// A search may take two songs for one and little is lost. Here the wrong one
+  /// would be heard, so the names have to be the same to the letter, or the same
+  /// in the other alphabet with the same length.
+  bool _surely(Song a, Song b) {
+    if (!sameSong(a, b)) return false;
+    final n = nameOf(a.title), m = nameOf(b.title);
+    return a.isrc != null && a.isrc == b.isrc ||
+        n.letters == m.letters ||
+        isArabic(n.letters) != isArabic(m.letters) && n.frame.length > 3 && a.seconds > 0 && (a.seconds - b.seconds).abs() < 4;
+  }
+
+  Map<String, Song>? _songs;
+  Map<String, Kept>? _kept;
+  var _own = <String, List<Song>>{};
+  final _frames = <String, String>{};
+
   /// Videos that wouldn't play.
   final _bad = <String>{};
   String? _playing;
@@ -594,10 +691,10 @@ class Player extends Notifier<Playing> {
     if (why == Why.screen) _cut = DateTime.now();
     // Nobody is looking, so the music goes on with whatever can be played.
     if (!tapped && ++_passed < state.queue.length) {
-      final here = ref.read(libraryProvider);
+      final lib = ref.read(libraryProvider);
       for (var i = state.at + 1; i < state.queue.length; i++) {
-        final s = state.queue[i];
-        if (why == Why.offline && here.offline(s) || why != Why.offline && (here.offline(s) || here.known(s).whole != null)) {
+        final way = _held(lib.known(state.queue[i]));
+        if (way != null && (why != Why.offline || way.$1 == How.file)) {
           state = state.copy(at: i);
           return _start();
         }

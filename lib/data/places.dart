@@ -195,10 +195,23 @@ class Places {
   }
 
   /// Songs that go with this one, by the people who make that sort of music.
-  Future<List<Song>> like(Song s) async {
+  /// A station goes far afield, so when it matters the best of those [close] to
+  /// this singer are put in between, the ones that are [loved] first.
+  Future<List<Song>> like(Song s, {bool close = false, List<String> loved = const []}) async {
     final by = people(s.artist).firstOrNull, who = by == null ? null : await singer(by);
     if (who == null) return const [];
-    return [for (final x in await radio(who.id)) if (!sameSong(x, s)) x];
+    Future<List<T>> or<T>(Future<List<T>> f) => f.then((l) => l, onError: (_) => <T>[]);
+    final (station, kin) = await (or(radio(who.id)), close ? or(near(who.id)) : Future.value(const <Artist>[])).wait;
+    final dear = [for (final a in kin) if (loved.any((n) => sameArtist(n, a.name))) a];
+    final best = await Future.wait([
+      for (final a in [...dear.take(2), ...kin.where((a) => !dear.contains(a))].take(4)) or(top(a.id)).then((l) => (l.take(16).toList()..shuffle()).take(5).toList()),
+    ]);
+    final between = [for (var i = 0; i < 5; i++) for (final l in best) if (i < l.length) l[i]], out = <Song>[];
+    for (var i = 0; i < max(station.length, between.length); i++) {
+      if (i < between.length) out.add(between[i]);
+      if (i < station.length) out.add(station[i]);
+    }
+    return [for (final x in out) if (!sameSong(x, s)) x];
   }
 
   /// What the country is playing.
