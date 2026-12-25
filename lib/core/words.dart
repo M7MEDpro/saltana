@@ -26,7 +26,7 @@ class Words {
   String like1(String song) => _('شبه «$song»', 'Like “$song”');
   String get allChart => _('القايمة كلها', 'See the whole chart');
   String get recent => _('سمعتها قريب', 'Played lately');
-  String get given => _('تنزل على موبايلك مجانًا', 'Free to keep on your phone');
+  String get given => _('مجانية، وبتشتغل والموبايل مقفول', 'Free, and they play with the phone locked');
   String get forYou => _('مختارة ليك', 'Made for you');
   String mixOf(String who) => _('ميكس $who', '$who mix');
   String get mixes => _('ميكسات على ذوقك', 'Mixes you’ll like');
@@ -210,8 +210,8 @@ class Words {
   String get needsScreen => _('الأغنية دي بتشتغل والتطبيق مفتوح قدامك بس.', 'This song only plays while the app is open in front of you.');
 
   // Bringing a playlist
-  String get bringTitle => _('هات playlist', 'Bring a playlist');
-  String get bringHow => _('افتح الـplaylist في أي تطبيق أغاني، دوس مشاركة، بعدين نسخ الرابط. لازم تكون عامة.', 'Open the playlist in any music app, tap Share, then Copy link. It has to be public.');
+  String get bringTitle => _('افتح رابط', 'Open a link');
+  String get bringHow => _('أغنية أو مطرب أو playlist من تطبيق تاني: دوس مشاركة، بعدين نسخ الرابط، والزقه هنا. الـplaylist لازم تكون عامة.', 'A song, singer or playlist from another app: tap Share, then Copy link, and paste it here. A playlist has to be public.');
   String get pasteHere => _('الزق الرابط هنا', 'Paste the link here');
   String get paste => _('الزق', 'Paste');
   String get orList => _('أو اكتب أسامي الأغاني، كل أغنية في سطر: الأغنية - المطرب', 'Or type the songs, one per line: song - singer');
