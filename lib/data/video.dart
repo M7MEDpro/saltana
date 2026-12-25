@@ -186,6 +186,7 @@ int isoSeconds(String s) {
 final _notIt = RegExp(
   r' (teaser|promo|trailer|behind the scenes|making of|reaction|recap|interview|shorts|coming soon|snippet|full album|vlog|episode|برومو|كواليس|اعلان|تيزر|قريبا|لقاء|حلقه|البوم) ',
 );
+final _record = RegExp(r' (audio|lyrics?|visuali[sz]er|كلمات|بالكلمات) ');
 final _parts = RegExp(r'[|\-–—:()\[\]{}"“”«»/]| l ');
 const _said = {
   'official', 'music', 'video', 'lyric', 'lyrics', 'audio', 'visualizer', 'visualiser', 'clip', 'hd', 'hq', '4k', 'mv', 'exclusive', 'new', 'song', 'full', 'version', 'album', 'the', 'with', 'by', 'from', 'remastered', //
@@ -235,6 +236,14 @@ String? bestVideo(Song s, List<Clip> all) {
     score -= .7 * t.takes.difference(mine.takes).length + .7 * mine.takes.difference(t.takes).length;
     // A singer's channel and singer agree whatever the title, so the title has
     // to say something for itself.
+    if (score <= 1.6) continue;
+    // Of two that are the song, the record itself before a filmed one: its
+    // picture is the cover, and there's no talking before it starts.
+    if (v.channel.endsWith(' - Topic')) {
+      score += .5;
+    } else if (_record.hasMatch(' $whole ')) {
+      score += .3;
+    }
     if (score > top) (best, top) = (v.id, score);
   }
   return best;

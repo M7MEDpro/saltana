@@ -21,7 +21,6 @@ import '../data/library.dart';
 import '../data/song.dart';
 import '../player/deck.dart';
 import '../player/player.dart';
-import 'actions.dart';
 import 'lyrics.dart';
 import 'queue.dart';
 import 'shell.dart';
@@ -45,6 +44,10 @@ class _NowPlayingState extends ConsumerState<NowPlaying> with TickerProviderStat
   /// Where the cover has been pushed to sideways.
   late final _x = AnimationController.unbounded(vsync: this, value: 0);
   double _low = 380;
+
+  /// Whether the last song came with a video. While the next is being found the
+  /// screen stays as it was, rather than changing shape twice.
+  bool _seen = false;
   bool _dragging = false;
 
   @override
@@ -108,16 +111,21 @@ class _NowPlayingState extends ConsumerState<NowPlaying> with TickerProviderStat
           skin: Skin.on(j.top),
           child: LayoutBuilder(
             builder: (context, box) {
-              final W = box.maxWidth, H = box.maxHeight, video = p.video;
+              if (p.stage != Stage.finding) _seen = p.video;
+              final W = box.maxWidth, H = box.maxHeight, video = _seen;
+              // Where there's room the cover is what's looked at, and the video is
+              // the smallest YouTube lets it be, below.
+              final beside = video && H - pad.vertical >= 720 && W < H;
               final dh = video ? videoDock : dockHeight, dock = Rect.fromLTWH(10, H - widget.bottom - dh, W - 20, dh), full = Rect.fromLTWH(0, 0, W, H);
               const head = 52.0;
               final headTop = pad.top + 2, areaTop = headTop + head, area = max(110.0, H - areaTop - _low);
               final size = min(W - 56, area - 16).clamp(96.0, 460.0);
-              final vh = max(200.0, W * 9 / 16), travel = H - dh - widget.bottom;
+              final vh = beside ? 200.0 : max(200.0, W * 9 / 16), vw = beside ? 200.0 : W, travel = H - dh - widget.bottom;
               // Where the picture is in each of its three places.
               final small = video ? Rect.fromLTWH(rtl ? dock.right - 200 : dock.left, dock.top, 200, 200) : Rect.fromLTWH(rtl ? dock.right - 52 : dock.left + 8, dock.top + 8, 44, 44);
-              final large = video ? Rect.fromLTWH(0, areaTop + max(0, (area - vh) / 2), W, vh) : Rect.fromLTWH((W - size) / 2, areaTop + (area - size) / 2, size, size);
-              final word = video ? Rect.fromLTWH(0, areaTop + 8, W, vh) : Rect.fromLTWH(rtl ? W - 22 - 46 : 22, headTop + 6, 46, 46);
+              final cover = Rect.fromLTWH((W - size) / 2, areaTop + (area - size) / 2, size, size);
+              final large = beside ? Rect.fromLTWH(rtl ? W - 220 : 20, H - pad.bottom - 214, 200, 200) : video ? Rect.fromLTWH(0, areaTop + max(0, (area - vh) / 2), W, vh) : cover;
+              final word = video ? Rect.fromLTWH((W - vw) / 2, areaTop + 8, vw, vh) : Rect.fromLTWH(rtl ? W - 22 - 46 : 22, headTop + 6, 46, 46);
 
               return _pull(
                 travel,
@@ -173,7 +181,7 @@ class _NowPlayingState extends ConsumerState<NowPlaying> with TickerProviderStat
                                             excluding: l > .2,
                                             child: Opacity(
                                               opacity: 1 - span(l, 0, .5),
-                                              child: _Full(top: headTop, bottom: pad.bottom, roomy: H - pad.vertical > (video ? 700 : 660), onLow: (h) => (h - _low).abs() > 1 ? setState(() => _low = h) : null),
+                                              child: _Full(top: headTop, bottom: pad.bottom, beside: beside, roomy: H - pad.vertical > (video ? 700 : 660), onLow: (h) => (h - _low).abs() > 1 ? setState(() => _low = h) : null),
                                             ),
                                           ),
                                         ),
@@ -194,7 +202,18 @@ class _NowPlayingState extends ConsumerState<NowPlaying> with TickerProviderStat
                               ),
                             ),
                           ),
-                        if (!video) ..._covers(p, pic, W, t, l, open.full && !open.words) else if (deck is Deck) _screen(deck, pic, t > .5 ? Size(W, vh) : const Size(200, 200)),
+                        if (beside && inner > 0 && l < 1)
+                          Positioned.fill(
+                            key: const ValueKey('hero'),
+                            child: IgnorePointer(
+                              ignoring: t < .6 || l > .2,
+                              child: Opacity(
+                                opacity: inner * (1 - span(l, 0, .5)),
+                                child: Stack(children: _covers(p, cover, W, t, 0, open.full && !open.words)),
+                              ),
+                            ),
+                          ),
+                        if (!video) ..._covers(p, pic, W, t, l, open.full && !open.words) else if (deck is Deck) _screen(deck, pic, t > .5 ? Size(vw, vh) : const Size(200, 200)),
                       ],
                     );
                   },
@@ -325,7 +344,7 @@ class _PlayTap extends ConsumerWidget {
 /// The one play button, wherever it's drawn.
 Future<void> pressPlay(WidgetRef ref) async {
   final p = ref.read(playerProvider);
-  if (p.stage == Stage.pick) return askVideo(p.song!);
+  if (p.stage == Stage.pick) return ref.read(playerProvider.notifier).next();
   await ref.read(playerProvider.notifier).toggle();
 }
 
@@ -369,7 +388,6 @@ class _Dock extends ConsumerWidget {
                 // On a narrow phone the song's name needs the room more.
                 if (stage != Stage.pick && MediaQuery.sizeOf(context).width > 370) Heart(on: likes, size: 24, onTap: () => ref.read(libraryProvider.notifier).like(song)),
                 // Play and next stand as they do on every player.
-                if (stage == Stage.pick) Btn(w.pickGo, tight: true, onTap: () => askVideo(song), fill: context.skin.ink, ink: const Color(0xFF1D1A20)),
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   textDirection: TextDirection.ltr,
@@ -436,10 +454,13 @@ class _VideoDock extends ConsumerWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Heart(on: likes, size: 23, onTap: () => ref.read(libraryProvider.notifier).like(song)),
-              const _PlayTap(size: 30),
-              Directionality(
+              Row(
+                mainAxisSize: MainAxisSize.min,
                 textDirection: TextDirection.ltr,
-                child: IconTap(Ic.next, label: w.next, onTap: p.next, size: 26),
+                children: [
+                  const _PlayTap(size: 30),
+                  IconTap(Ic.next, label: w.next, onTap: p.next, size: 26),
+                ],
               ),
             ],
           ),
@@ -452,9 +473,11 @@ class _VideoDock extends ConsumerWidget {
 
 /// Everything round the cover when the player fills the screen.
 class _Full extends ConsumerWidget {
-  const _Full({required this.top, required this.bottom, required this.roomy, required this.onLow});
+  const _Full({required this.top, required this.bottom, required this.roomy, required this.beside, required this.onLow});
   final double top, bottom;
-  final bool roomy;
+
+  /// [beside] leaves room at the bottom for a small video.
+  final bool roomy, beside;
   final ValueChanged<double> onLow;
 
   @override
@@ -492,7 +515,7 @@ class _Full extends ConsumerWidget {
           child: _Tall(
             onHeight: onLow,
             child: Padding(
-              padding: EdgeInsets.only(bottom: roomy ? 0 : bottom + 10),
+              padding: EdgeInsets.only(bottom: beside ? bottom + 14 : roomy ? 0 : bottom + 10),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -530,8 +553,12 @@ class _Full extends ConsumerWidget {
                   ),
                   if (p.stage == Stage.pick || p.stage == Stage.stuck) _Needs(p) else const Padding(padding: EdgeInsets.fromLTRB(28, 6, 28, 0), child: SeekBar()),
                   const _Controls(),
-                  _Quiet(words: !roomy),
-                  if (roomy) _WordsCard(song: song, bottom: bottom),
+                  if (beside)
+                    const _Beside()
+                  else ...[
+                    _Quiet(words: !roomy),
+                    if (roomy) _WordsCard(song: song, bottom: bottom),
+                  ],
                 ],
               ),
             ),
@@ -756,6 +783,44 @@ class PlayBig extends ConsumerWidget {
   }
 }
 
+/// What's wanted now and then, by name, with a small video next to it.
+class _Beside extends ConsumerWidget {
+  const _Beside();
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final w = context.w, s = context.skin, asleep = ref.watch(playerProvider.select((p) => p.sleep != null || p.sleepAfter));
+    Widget row(String icon, String label, VoidCallback onTap, {bool on = false}) => Expanded(
+      child: Press(
+        onTap: onTap,
+        label: label,
+        child: ExcludeSemantics(
+          child: Row(
+            children: [
+              Glyph(icon, size: 23, color: on ? s.accent : s.soft),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: tx(15.5, weight: 500, color: on ? s.accent : s.ink)),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    return Container(
+      height: 200,
+      margin: const EdgeInsets.only(top: 14),
+      padding: const EdgeInsetsDirectional.only(start: 240, end: 20),
+      child: Column(
+        children: [
+          row(Ic.words, w.lyrics, () => ref.read(stageProvider.notifier).words(true)),
+          row(Ic.queue, w.queue, () => openQueue(context, ref)),
+          row(Ic.moon, w.sleep, () => openSleep(context, ref), on: asleep),
+        ],
+      ),
+    );
+  }
+}
+
 /// The things wanted now and then.
 class _Quiet extends ConsumerWidget {
   const _Quiet({required this.words});
@@ -802,14 +867,14 @@ class _Needs extends ConsumerWidget {
   final Playing p;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final w = context.w, s = context.skin, song = p.song!, to = ref.read(playerProvider.notifier);
-    final (String text, String go, VoidCallback onGo) = p.stage == Stage.pick
-        ? (w.pickNeeds, w.pickGo, () => unawaited(askVideo(song)))
+    final w = context.w, s = context.skin, to = ref.read(playerProvider.notifier);
+    final (String text, String? go) = p.stage == Stage.pick
+        ? (w.pickNeeds, null)
         : switch (p.why!) {
-            Why.offline => (w.needsNet, w.retry, () => unawaited(pressPlay(ref))),
-            Why.screen => (w.needsScreen, w.play, () => unawaited(pressPlay(ref))),
-            Why.refused => (w.refused, w.otherVideo, () => unawaited(askVideo(song))),
-            Why.gone => (w.goneVideo, w.pickGo, () => unawaited(askVideo(song))),
+            Why.offline => (w.needsNet, w.retry),
+            Why.screen => (w.needsScreen, w.play),
+            Why.refused => (w.refused, null),
+            Why.gone => (w.goneVideo, null),
           };
     return Padding(
       padding: const EdgeInsets.fromLTRB(28, 10, 28, 6),
@@ -820,12 +885,14 @@ class _Needs extends ConsumerWidget {
           const SizedBox(height: 10),
           Row(
             children: [
+              if (go != null) ...[
+                Expanded(
+                  child: Btn(go, onTap: () => unawaited(pressPlay(ref)), tight: true, fill: s.ink, ink: const Color(0xFF1D1A20)),
+                ),
+                const SizedBox(width: 10),
+              ],
               Expanded(
-                child: Btn(go, onTap: onGo, tight: true, fill: s.ink, ink: const Color(0xFF1D1A20)),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Btn(w.next, tight: true, onTap: to.next),
+                child: Btn(w.next, tight: true, onTap: to.next, fill: go == null ? s.ink : null, ink: go == null ? const Color(0xFF1D1A20) : null),
               ),
             ],
           ),

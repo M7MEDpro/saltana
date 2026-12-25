@@ -24,7 +24,7 @@ The songs, singers, words and covers in the pictures and the film are invented, 
 ## What it does
 
 - **One search** for songs, singers, albums and playlists. Several public catalogues are asked at once and answered as one list, without repeats. Arabic and Latin spellings of the same name find each other, and so does "ma3ak".
-- **Tap and it plays.** From the phone if the song is there, then from artists who give their music away, then through YouTube's own player. Always the whole song, never a sample. A list passes over a song it can't find in full, and one tapped by itself can be found with one button, once.
+- **Tap and it plays.** From the phone if the song is there, then from artists who give their music away, then through YouTube's own player. Always the whole song, never a sample. A song it can't find in full is passed over for the next one, with a word about it. The song's own menu lets you point one out by hand.
 - **Goes on by itself.** Tap a song and the next ones go with it, picked by what you like, play and skip. After an album or a playlist the same happens at its end. With the phone locked it picks from songs that play that way.
 - **Made for you.** Suggested songs, a mix for each favourite singer, new albums from them and singers like them. It's worked out on the phone from hearts, plays and skips; there's no profile on a server.
 - **Favourites** for songs and singers, and twelve moods to pick from, filled with songs that play as soon as they're tapped.
@@ -35,7 +35,7 @@ The songs, singers, words and covers in the pictures and the film are invented, 
 
 ## What it doesn't do
 
-It doesn't save anything from YouTube or Spotify, and it doesn't play YouTube with the screen off: neither service allows it. YouTube's player is shown as it is, with nothing over it.
+It doesn't save anything from YouTube or Spotify, and it doesn't play YouTube with the screen off: neither service allows it. The cover is what you look at. YouTube's player stays in sight next to it, at the smallest size YouTube allows, with nothing over it.
 
 Not every song's full version is found by itself. In a check on 59 songs, 26 were: 14 of 19 well-known ones, and 12 of the 40 most played in Egypt that day. A free YouTube key, added in the settings, lets it search for the rest.
 

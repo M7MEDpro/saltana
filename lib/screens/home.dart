@@ -40,8 +40,20 @@ final chartProvider = StreamProvider<List<Song>>((ref) async* {
   try {
     final now = await ref.read(placesProvider).chart();
     if (now.isEmpty) return;
-    store.write('chart', () => {'place': place, 'songs': [for (final s in now) s.toJson()]});
-    yield now;
+    // Only what plays at a tap, in the order of the chart.
+    var some = const <Song>[];
+    await for (final l in ref.read(videoPlaceProvider).whole(now, most: now.length)) {
+      some = l;
+      if (old.isEmpty) yield l;
+    }
+    if (some.isEmpty) {
+      if (old.isEmpty) yield now;
+      return;
+    }
+    final has = {for (final s in some) s.id: s}, all = [for (final s in now) ?has[s.id]];
+    store.write('chart', () => {'place': place, 'songs': [for (final s in all) s.toJson()]});
+    // What's being looked at doesn't move about.
+    if (old.isNotEmpty) yield all;
   } catch (_) {
     if (old.isEmpty) rethrow;
   }
@@ -260,7 +272,7 @@ class _HomeState extends ConsumerState<Home> {
                 itemCount: top.length.clamp(0, 10),
                 itemBuilder: (_, i) => Settle(
                   i: i,
-                  child: SongRow(top[i], number: i + 1, onTap: () => playOne(ref, top, i, name: w.chart(country)), onMore: () => openSong(context, ref, top[i])),
+                  child: SongRow(top[i], onTap: () => playOne(ref, top, i, name: w.chart(country)), onMore: () => openSong(context, ref, top[i])),
                 ),
               ),
               if (top.length > 10)
@@ -317,7 +329,7 @@ class ChartPage extends ConsumerWidget {
         SliverToBoxAdapter(child: PlayRow(onPlay: () => playAll(ref, all, name: name), onMix: () => playAll(ref, all, name: name, shuffle: true))),
         SliverList.builder(
           itemCount: all.length,
-          itemBuilder: (_, i) => SongRow(all[i], number: i + 1, onTap: () => playOne(ref, all, i, name: name), onMore: () => openSong(context, ref, all[i])),
+          itemBuilder: (_, i) => SongRow(all[i], onTap: () => playOne(ref, all, i, name: name), onMore: () => openSong(context, ref, all[i])),
         ),
       ],
     );

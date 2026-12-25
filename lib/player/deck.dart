@@ -127,7 +127,7 @@ class Deck implements Voice {
 <style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#p,iframe{position:absolute;inset:0;width:100%;height:100%;border:0}</style></head>
 <body><div id="p"></div><script>
 var p,say=function(o){Deck.postMessage(JSON.stringify(o))};
-function onYouTubeIframeAPIReady(){p=new YT.Player('p',{width:'100%',height:'100%',playerVars:{playsinline:1,rel:0,origin:'$_home',widget_referrer:'$_home'},
+function onYouTubeIframeAPIReady(){p=new YT.Player('p',{width:'100%',height:'100%',playerVars:{playsinline:1,rel:0,controls:0,fs:0,iv_load_policy:3,origin:'$_home',widget_referrer:'$_home'},
 events:{onReady:function(){say({k:'ready'});setInterval(function(){if(p.getPlayerState()==1)say({k:'t',t:p.getCurrentTime(),d:p.getDuration()})},200)},
 onStateChange:function(e){say({k:'s',s:e.data});if(e.data!=-1)say({k:'t',t:p.getCurrentTime(),d:p.getDuration()})},
 onError:function(e){say({k:'e',e:e.data})}}})}

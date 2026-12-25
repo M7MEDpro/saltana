@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:saltana/core/bits.dart';
+import 'package:saltana/core/art.dart';
 import 'package:saltana/core/words.dart';
 import 'package:saltana/data/library.dart';
 import 'package:saltana/data/song.dart';
@@ -61,22 +62,37 @@ void main() {
     await a.close();
   });
 
-  testWidgets('a song that is not found says so, and is asked for once', (t) async {
+  testWidgets('a song that is not found is passed over, with a word about it', (t) async {
     final a = await open(t);
     await t.drag(find.byType(CustomScrollView).first, const Offset(0, -500));
     await a.calm();
     await t.tap(find.text('بتمنى أنساك').first);
     await a.calm();
     expect(find.byType(PickVideo), findsNothing);
-    expect(find.text('مش لاقيينها لوحدنا'), findsOneWidget);
-    await t.tap(find.text('دوّر عليها'));
-    await a.calm();
-    expect(find.byType(PickVideo), findsOneWidget);
-    await back(t, a);
-    await a.c.read(playerProvider.notifier).settle(a.c.read(playerProvider).song!, const Source(From.youtube, 'abcdefghijk'));
+    final now = a.c.read(playerProvider);
+    expect((now.stage, now.song!.title == 'بتمنى أنساك'), (Stage.ready, false));
+    expect(find.textContaining('فكمّلنا باللي بعدها'), findsOneWidget);
+    // It can still be pointed out by hand, and then it's that one.
+    await a.c.read(playerProvider.notifier).settle(now.queue.first, const Source(From.youtube, 'abcdefghijk'));
+    await a.c.read(playerProvider.notifier).play([now.queue.first]);
     await a.calm();
     expect(a.world.deck.what, 'abcdefghijk');
-    expect(a.c.read(playerProvider).video, isTrue);
+    await a.close();
+  });
+
+  testWidgets('with a video the cover is the big one, and nothing lies over the video', (t) async {
+    final a = await open(t, size: const Size(400, 860));
+    await a.c.read(playerProvider.notifier).play([s('ansak', video: 'abcdefghijk'), s('daft')]);
+    a.c.read(stageProvider.notifier).open();
+    await a.calm();
+    // Where the video goes. There's none to be had in a test.
+    const small = Rect.fromLTWH(180, 860 - 214, 200, 200);
+    final big = t.getRect(find.byWidgetPredicate((x) => x is Cover && x.size == 400));
+    expect(big.width, greaterThan(200));
+    expect(big.overlaps(small), isFalse);
+    for (final label in ['الكلمات', 'الدور']) {
+      expect(t.getRect(find.text(label).last).overlaps(small), isFalse);
+    }
     await a.close();
   });
 
@@ -258,7 +274,7 @@ void main() {
     await a.close();
   });
 
-  for (final (size, scale) in const [(Size(320, 568), 1.0), (Size(320, 568), 2.0), (Size(360, 640), 1.3), (Size(844, 390), 1.0), (Size(800, 1280), 1.0)]) {
+  for (final (size, scale) in const [(Size(320, 568), 1.0), (Size(320, 568), 2.0), (Size(360, 640), 1.3), (Size(360, 780), 1.3), (Size(844, 390), 1.0), (Size(800, 1280), 1.0)]) {
     testWidgets('nothing spills at $size ×$scale', (t) async {
       final a = await open(t, size: size, scale: scale, still: true);
       final lib = a.c.read(libraryProvider), tabs = a.c.read(tabProvider.notifier), stage = a.c.read(stageProvider.notifier), p = a.c.read(playerProvider.notifier);

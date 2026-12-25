@@ -197,8 +197,9 @@ class Words {
   String get pickTitle => _('اختار الأغنية الكاملة', 'Choose the full song');
   String get pickWhy => _('مرة واحدة بس. بعدها هتشتغل كاملة على طول.', 'Only once. After that the full song plays straight away.');
   String get pickGo => _('دوّر عليها', 'Find it');
-  String get pickShort => _('مش لاقيينها لوحدنا', 'Not found by itself');
-  String get pickNeeds => _('مش لاقيين الأغنية دي لوحدنا. دوس عليها مرة في نتايج البحث، وبعدها هتشتغل على طول.', 'We couldn’t find this one ourselves. Tap it once in the search results and it will play from then on.');
+  String get pickShort => _('مش متاحة دلوقتي', 'Not available right now');
+  String get wentOn => _('الأغنية دي مش متاحة، فكمّلنا باللي بعدها', 'That song isn’t available, so here’s the next one');
+  String get pickNeeds => _('الأغنية دي مش متاحة دلوقتي.', 'This song isn’t available right now.');
   String get refused => _('الأغنية دي مش راضية تشتغل هنا.', 'This song won’t play here.');
   String get goneVideo => _('مش لاقيين الأغنية دي في مكانها.', 'This song isn’t where it was.');
   // The same reasons, for the strip.
