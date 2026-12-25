@@ -189,6 +189,25 @@ void main() {
     expect((now().song!.title, w.sound.what), ('Song a', 'https://free.example/a.mp3'));
   });
 
+  test('back in sight, a video goes on by itself, unless it was paused', () async {
+    await p().play([song('v', video: 'videovideo1')]);
+    p().away(true);
+    await settle();
+    expect(now().on, isFalse);
+    // Not even when asked from the lock screen.
+    await p().toggle();
+    expect((now().on, w.deck.on), (false, false));
+    p().away(false);
+    await settle();
+    expect((now().on, w.deck.on), (true, true));
+    await p().pause();
+    p()
+      ..away(true)
+      ..away(false);
+    await settle();
+    expect(now().on, isFalse);
+  });
+
   test('with no net it goes on with what is on the phone, or says so', () async {
     w.net.down = true;
     expect(await p().play([song('x')]), Stage.stuck);

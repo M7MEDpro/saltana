@@ -146,6 +146,9 @@ class Player extends Notifier<Playing> {
   int _passed = 0;
   bool _away = false;
 
+  /// When a song was cut off by the app going out of sight.
+  DateTime? _cut;
+
   /// The song being heard, until it's been put down as heard or passed over.
   Song? _hearing;
 
@@ -245,6 +248,11 @@ class Player extends Notifier<Playing> {
       return;
     }
     final on = !state.on;
+    // Asked for from the lock screen, a video waits until it can be seen.
+    if (on && _away && state.video) {
+      _cut = DateTime.now();
+      return;
+    }
     state = state.copy(on: on);
     await (on ? _voice!.play() : _voice!.pause());
     if (!on) save();
@@ -371,6 +379,7 @@ class Player extends Notifier<Playing> {
       _voice?.volume(max(0, left / 24));
       if (left > 0) return;
       t.cancel();
+      _cut = null;
       state = state.copy(sleep: () => null);
       pause().whenComplete(() => _voice?.volume(1));
     });
@@ -383,8 +392,17 @@ class Player extends Notifier<Playing> {
       save();
       ref.read(storeProvider).flush();
       // YouTube doesn't allow its videos to go on where they can't be seen.
-      if (state.video && state.on) unawaited(pause());
+      if (state.video && state.on) {
+        unawaited(pause());
+        _cut = DateTime.now();
+      }
+      return;
     }
+    // Back before long, it goes on from where it was, with nothing to press.
+    final cut = _cut;
+    _cut = null;
+    if (cut == null || state.on || DateTime.now().difference(cut) > const Duration(minutes: 15)) return;
+    if (state.stage == Stage.ready || state.stage == Stage.stuck && state.why == Why.screen) unawaited(resume());
   }
 
   // ---- what happens then
@@ -573,6 +591,7 @@ class Player extends Notifier<Playing> {
 
   Future<Stage> _stuck(Why why, bool tapped) async {
     state = state.copy(stage: Stage.stuck, on: false, why: () => why);
+    if (why == Why.screen) _cut = DateTime.now();
     // Nobody is looking, so the music goes on with whatever can be played.
     if (!tapped && ++_passed < state.queue.length) {
       final here = ref.read(libraryProvider);
