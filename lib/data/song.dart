@@ -176,12 +176,26 @@ class Artist {
   final int fans;
 }
 
+/// A list of songs somebody has made and shown to everybody.
+@immutable
+class Listing {
+  const Listing(this.id, this.title, this.art, this.count);
+  final String id, title;
+  final String? art;
+  final int count;
+
+  String get link => 'https://www.deezer.com/playlist/$id';
+}
+
 /// A record, wherever it's from. [id] starts with the place that has it.
 @immutable
 class Album {
-  const Album(this.id, this.title, this.artist, this.art, {this.year, this.free = false});
+  const Album(this.id, this.title, this.artist, this.art, {this.year, this.free = false, this.out});
   final String id, title, artist;
   final String? art, year;
+
+  /// The day it came out.
+  final DateTime? out;
 
   /// All of it can be saved.
   final bool free;

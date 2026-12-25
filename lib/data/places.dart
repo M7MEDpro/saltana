@@ -91,6 +91,73 @@ class Places {
       Album('deezer:${a['id']}', tidy(a['title'] as String), tidy((a['artist'] as Map)['name'] as String), a['cover_big'] as String?),
   ];
 
+  /// Lists other people have made. There are dozens under any one name, a good
+  /// few with two songs in them, so the fuller ones go first.
+  Future<List<Listing>> lists(String q, {int limit = 50}) async {
+    final want = plain(q), f = bones(q), seen = <String>{};
+    final all = [
+      for (final (i, p) in _data(await net.json(Uri.https(_deezer, '/search/playlist', {'q': q, 'limit': '$limit'}))).indexed)
+        if (p['public'] != false && (p['nb_tracks'] as int? ?? 0) >= 8)
+          (
+            Listing('${p['id']}', tidy(p['title'] as String), p['picture_big'] as String?, p['nb_tracks'] as int),
+            () {
+              final t = plain('${p['title']}'), n = p['nb_tracks'] as int;
+              final near = t == want ? 1.0 : (t.contains(want) ? .8 : (f.length > 2 && bones(t).contains(f) ? .7 : .3 * alike(bones(t), f)));
+              final maker = '${(p['user'] as Map?)?['name']}'.startsWith('Deezer') ? .5 : 0.0;
+              return near + maker + (n >= 25 && n <= 300 ? .3 : (n > 1000 ? -.2 : 0)) - i * .008;
+            }(),
+          ),
+    ]..sort((a, b) => b.$2.compareTo(a.$2));
+    // One of each name is enough, but the same name twice may be all there is.
+    final first = [for (final (l, _) in all) if (seen.add(plain(l.title))) l];
+    return [...first, for (final (l, _) in all) if (!first.contains(l)) l].take(30).toList();
+  }
+
+  /// All that's in a list, up to [most].
+  Future<List<Song>> songsIn(String list, {int most = 500}) async {
+    final out = <Song>[];
+    for (var at = 0; at < most; at += 100) {
+      final all = await _twice(Uri.https(_deezer, '/playlist/$list/tracks', {'limit': '100', 'index': '$at'}));
+      out.addAll(all);
+      if (all.length < 90) break;
+    }
+    return gather(const [], out);
+  }
+
+  /// Songs for a mood: the ones that many people have put in lists of that
+  /// name. One list is one person's taste, and six of them agree on something.
+  Future<List<Song>> mood(List<String> names) async {
+    final found = await Future.wait([for (final n in names) lists(n).then((l) => l, onError: (Object e) => e is NetTrouble && e.kind == Trouble.offline ? throw e : const <Listing>[])]);
+    final pick = [for (final l in found) ...l.where((x) => x.count >= 15).take(names.length > 1 ? 4 : 7)].take(8);
+    final all = await Future.wait([
+      for (final l in pick)
+        _twice(Uri.https(_deezer, '/playlist/${l.id}/tracks', {'limit': '100'}), arabic: isArabic(names.first)).then((x) => x, onError: (_) => const <Song>[]),
+    ]);
+    final score = <String, double>{}, by = <String, Song>{};
+    for (final l in all) {
+      for (final (i, s) in l.indexed) {
+        by.putIfAbsent(s.id, () => s);
+        score.update(s.id, (x) => x + 1, ifAbsent: () => .4 * s.weight - i * .002);
+      }
+    }
+    final order = score.keys.toList()..sort((a, b) => score[b]!.compareTo(score[a]!));
+    return spread(gather(const [], [for (final id in order.take(120)) by[id]!]), most: 4).take(80).toList();
+  }
+
+  /// Who else is listened to by those who listen to this singer.
+  Future<List<Artist>> near(String artist) async => [
+    for (final a in _data(await net.json(Uri.https(_deezer, '/artist/$artist/related', {'limit': '15'}), headers: const {'Accept-Language': 'ar'})))
+      Artist('${a['id']}', tidy(a['name'] as String), a['picture_big'] as String?, fans: a['nb_fan'] as int? ?? 0),
+  ];
+
+  /// The singer known by [name], if there's no doubt about who that is.
+  Future<Artist?> singer(String name) async {
+    final who = await artists(name);
+    return who.isEmpty || !sameArtist(who.first.name, name) && isArabic(who.first.name) == isArabic(name) ? null : who.first;
+  }
+
+  Future<List<Song>> radio(String artist) async => gather(const [], await _twice(Uri.https(_deezer, '/artist/$artist/radio', {'limit': '40'})));
+
   Future<List<Song>> top(String artist) async => gather(const [], await _twice(Uri.https(_deezer, '/artist/$artist/top', {'limit': '50'})));
 
   Future<List<Album>> records(Artist by) async {
@@ -98,7 +165,7 @@ class Places {
     return [
       for (final a in _data(await net.json(Uri.https(_deezer, '/artist/${by.id}/albums', {'limit': '60'}))))
         if (seen.add(plain(a['title'] as String)))
-          Album('deezer:${a['id']}', tidy(a['title'] as String), by.name, a['cover_big'] as String?, year: (a['release_date'] as String?)?.split('-').first),
+          Album('deezer:${a['id']}', tidy(a['title'] as String), by.name, a['cover_big'] as String?, year: (a['release_date'] as String?)?.split('-').first, out: DateTime.tryParse('${a['release_date']}')),
     ];
   }
 
@@ -111,10 +178,9 @@ class Places {
 
   /// Songs that go with this one, by the people who make that sort of music.
   Future<List<Song>> like(Song s) async {
-    final who = await artists(people(s.artist).first);
-    if (who.isEmpty || !sameArtist(who.first.name, s.artist)) return const [];
-    final all = await _twice(Uri.https(_deezer, '/artist/${who.first.id}/radio', {'limit': '40'}));
-    return [for (final x in gather(const [], all)) if (!sameSong(x, s)) x];
+    final by = people(s.artist).firstOrNull, who = by == null ? null : await singer(by);
+    if (who == null) return const [];
+    return [for (final x in await radio(who.id)) if (!sameSong(x, s)) x];
   }
 
   /// What the country is playing.
@@ -163,6 +229,21 @@ class Places {
     }
     return s;
   }
+}
+
+/// The same songs with no singer more than [most] times, and never twice
+/// running when there's anybody else.
+List<Song> spread(List<Song> all, {int most = 3}) {
+  final left = <Song>[], seen = <String, int>{}, out = <Song>[];
+  String who(Song s) => bones(people(s.artist).firstOrNull ?? s.artist);
+  for (final s in all) {
+    if (seen.update(who(s), (n) => n + 1, ifAbsent: () => 1) <= most) left.add(s);
+  }
+  while (left.isNotEmpty) {
+    final i = out.isEmpty ? 0 : left.indexWhere((s) => who(s) != who(out.last));
+    out.add(left.removeAt(max(0, i)));
+  }
+  return out;
 }
 
 /// Anyone can put a file on Audius and call it "Adele - Hello". Those aren't

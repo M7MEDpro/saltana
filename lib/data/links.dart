@@ -17,13 +17,16 @@ class Link {
 
 final _url = RegExp(r'(?:https?://|spotify:)[^\s<>"]+');
 
+/// Whose links are read properly or not at all.
+const _known = {'open.spotify.com', 'play.spotify.com', 'music.apple.com', 'itunes.apple.com', 'www.deezer.com', 'deezer.com'};
+
 Link? readLink(String text) {
-  final m = _url.firstMatch(text) ?? RegExp(r'(?:open\.spotify|music\.apple|www\.deezer|(?:www\.|m\.|music\.)?youtube)\.com/\S+|youtu\.be/\S+').firstMatch(text);
+  final m = _url.firstMatch(text) ?? RegExp(r'(?:play\.anghami|soundcloud|on\.soundcloud|open\.spotify|music\.apple|www\.deezer|(?:www\.|m\.|music\.)?youtube)\.com/\S+|youtu\.be/\S+').firstMatch(text);
   if (m == null) return null;
   final s = m[0]!.startsWith('http') || m[0]!.startsWith('spotify:') ? m[0]! : 'https://${m[0]}';
   if (s.startsWith('spotify:')) {
     final p = s.split(':');
-    return p.length < 3 || !{'playlist', 'album', 'track'}.contains(p[p.length - 2]) ? null : Link('spotify', p[p.length - 2], p.last, s);
+    return p.length < 3 || !{'playlist', 'album', 'track', 'artist'}.contains(p[p.length - 2]) ? null : Link('spotify', p[p.length - 2], p.last, s);
   }
   final u = Uri.tryParse(s);
   if (u == null) return null;
@@ -34,13 +37,13 @@ Link? readLink(String text) {
   }
 
   if (host == 'open.spotify.com' || host == 'play.spotify.com') {
-    for (final t in ['playlist', 'album', 'track']) {
+    for (final t in ['playlist', 'album', 'track', 'artist']) {
       final id = after(t);
       if (id != null && RegExp(r'^[A-Za-z0-9]{10,}$').hasMatch(id)) return Link('spotify', t, id, s);
     }
   }
   if (host.endsWith('deezer.com')) {
-    for (final t in ['playlist', 'album', 'track']) {
+    for (final t in ['playlist', 'album', 'track', 'artist']) {
       final id = after(t);
       if (id != null && RegExp(r'^\d+$').hasMatch(id)) return Link('deezer', t, id, s);
     }
@@ -50,6 +53,7 @@ Link? readLink(String text) {
     if (one != null) return Link('apple', 'track', one, s);
     if (path.contains('playlist') || path.contains('album')) return Link('apple', path.contains('playlist') ? 'playlist' : 'album', path.last, s);
     if (path.contains('song')) return Link('apple', 'track', path.last, s);
+    if (path.contains('artist')) return Link('apple', 'artist', path.last, s);
   }
   if (host == 'youtu.be' && path.isNotEmpty) return Link('youtube', 'video', path.first, s);
   if (host.endsWith('youtube.com')) {
@@ -57,8 +61,12 @@ Link? readLink(String text) {
     // A mix is made up for whoever is watching, so there's nothing to fetch.
     if (l != null && !l.startsWith('RD') && (v == null || path.contains('playlist'))) return Link('youtube', 'playlist', l, s);
     if (v != null) return Link('youtube', 'video', v, s);
+    final c = after('channel');
+    if (c != null && c.startsWith('UC')) return Link('youtube', 'playlist', 'UU${c.substring(2)}', s);
   }
   if ({'spotify.link', 'link.deezer.com', 'deezer.page.link', 'spotify.app.link'}.contains(host)) return Link('short', 'short', '', s);
+  // Whatever page it is, if it's about a song it says so.
+  if (u.hasScheme && host.contains('.') && path.isNotEmpty && !_known.contains(host)) return Link('page', 'track', '', s);
   return null;
 }
 
@@ -124,6 +132,31 @@ Brought readSpotify(Map data) {
     art: art,
     cut: list.length >= 100,
   );
+}
+
+/// "Yellow", "Coldplay" out of what a page says of itself to whoever shares it.
+Song? readPage(String page, String url) {
+  String? tag(String n) {
+    final m = RegExp('<meta[^>]+(?:property|name)="$n"[^>]+content="([^"]*)"').firstMatch(page) ?? RegExp('<meta[^>]+content="([^"]*)"[^>]+(?:property|name)="$n"').firstMatch(page);
+    return m == null ? null : unescape(m[1]!).trim();
+  }
+
+  final host = Uri.parse(url).host;
+  final title = tag('og:title') ?? '', about = tag('og:description') ?? '', head = unescape(RegExp(r'<title[^>]*>(.*?)</title>', dotAll: true).firstMatch(page)?[1] ?? '');
+  if (title.isEmpty || !'${tag('og:type')}'.startsWith('music.song') && !host.contains('youtube')) return null;
+  String clean(String s) => s.replaceFirst(RegExp(r'\s*(?:: Song Lyrics.*|Lyrics.*|\|.*)$'), '').trim();
+  var t = clean(title), who = '';
+  if (host.contains('soundcloud')) {
+    who = RegExp(r'^Stream (.*) by (.*?) \| Listen').firstMatch(head)?[2] ?? '';
+  } else if (host.contains('anghami')) {
+    who = about.split(RegExp('[·•]')).first.trim();
+  } else if (t.split(RegExp(r'\s[-–—]\s')) case [final a, final b]) {
+    // "Loser - Tame Impala" in one place, "Coldplay – Yellow" in the rest.
+    (t, who) = host.contains('shazam') ? (a, b) : (b, a);
+  } else if (RegExp(r'^(.*) by (.*)$').firstMatch(t) case final m?) {
+    (t, who) = (m[1]!, m[2]!);
+  }
+  return Song(id: 'page:${plain('$t $who').replaceAll(' ', '_')}', title: nameOf(t).shown, artist: tidy(who), art: tag('og:image'));
 }
 
 Brought readApple(String page) {
@@ -198,8 +231,8 @@ class Importer {
     switch (link.from) {
       case 'short':
         final r = await net.get(Uri.parse(link.url));
-        final to = readLink('${r.request?.url}') ?? readLink(RegExp(r'https://open\.spotify\.com/(?:playlist|album|track)/[A-Za-z0-9]+').firstMatch(r.body)?[0] ?? '');
-        if (to == null || to.from == 'short') throw const NetTrouble(Trouble.gone, 'short');
+        final to = readLink('${r.request?.url}') ?? readLink(RegExp(r'https://open\.spotify\.com/(?:playlist|album|track|artist)/[A-Za-z0-9]+').firstMatch(r.body)?[0] ?? '');
+        if (to == null || to.from == 'short' || to.from == 'page') throw const NetTrouble(Trouble.gone, 'short');
         return bring(to);
       case 'spotify':
         final page = await net.text(Uri.https('open.spotify.com', '/embed/${link.type}/${link.id}'));
@@ -213,7 +246,23 @@ class Importer {
         // Private and deleted ones come back as a page with nothing in it.
         if (data is! Map || (data['data'] as Map?)?['entity'] == null) throw const NetTrouble(Trouble.gone, 'spotify');
         return readSpotify(data['data'] as Map);
+      case 'page':
+        final r = await net.get(Uri.parse(link.url), headers: const {'Accept': 'text/html'}), to = readLink('${r.request?.url ?? link.url}');
+        if (to != null && to.from != 'page') return bring(to);
+        final s = readPage(utf8.decode(r.bodyBytes, allowMalformed: true), '${r.request?.url ?? link.url}');
+        if (s == null) throw const NetTrouble(Trouble.gone, 'page');
+        return Brought(s.title, [await places.fill(s)]);
       case 'deezer':
+        if (link.type == 'artist') {
+          final a = await net.json(Uri.https('api.deezer.com', '/artist/${link.id}')) as Map;
+          final best = await places.top(link.id);
+          if (best.isEmpty) throw const NetTrouble(Trouble.gone, 'deezer');
+          return Brought(tidy('${a['name']}'), best, art: a['picture_big'] as String?);
+        }
+        if (link.type == 'playlist') {
+          final l = await net.json(Uri.https('api.deezer.com', '/playlist/${link.id}')) as Map, all = await places.songsIn(link.id);
+          return Brought(tidy('${l['title']}'), all, art: l['picture_big'] as String?, cut: (l['nb_tracks'] as int? ?? 0) > all.length + 20);
+        }
         final j = await net.json(Uri.https('api.deezer.com', '/${link.type}/${link.id}')) as Map;
         if (link.type == 'track') return Brought(tidy('${j['title']}'), [?deezerSong(j)]);
         final art = (j['picture_big'] ?? j['cover_big']) as String?;
@@ -221,6 +270,11 @@ class Importer {
           for (final t in ((j['tracks'] as Map)['data'] as List).cast<Map>()) ?deezerSong(t),
         ];
         return Brought(tidy('${j['title']}'), [for (final s in all) s.art == null ? s.copy(art: art) : s], art: art, cut: (j['nb_tracks'] as int? ?? 0) > all.length);
+      case 'apple' when link.type == 'artist':
+        final j = await net.json(Uri.https('itunes.apple.com', '/lookup', {'id': link.id, 'country': places.country, 'entity': 'song', 'limit': '50'})) as Map;
+        final all = (j['results'] as List).cast<Map>(), l = [for (final (i, t) in all.indexed) ?itunesSong(t, i)];
+        if (l.isEmpty) throw const NetTrouble(Trouble.gone, 'apple');
+        return Brought(tidy('${all.first['artistName']}'), gather(const [], l));
       case 'apple':
         if (link.type == 'track') {
           final j = await net.json(Uri.https('itunes.apple.com', '/lookup', {'id': link.id, 'country': places.country})) as Map;

@@ -2,6 +2,7 @@ import 'package:fake_async/fake_async.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:saltana/data/library.dart';
+import 'package:saltana/data/settings.dart';
 import 'package:saltana/data/song.dart';
 import 'package:saltana/player/deck.dart';
 import 'package:saltana/player/player.dart';
@@ -53,13 +54,102 @@ void main() {
     expect((now().video, w.deck.on), (false, false));
   });
 
-  test('asks once which video, and remembers', () async {
-    expect(await p().play([song('x')]), Stage.pick);
+  const piece = {'/track/x': {'preview': 'https://shop.example/x.mp3'}};
+  // What the net says about one singer with a channel of their own.
+  Map<String, Object?> known(String id, String title, {String singer = 'Singer x'}) => {
+    'search/artist': {'data': [{'id': 7, 'name': singer, 'nb_fan': 9}]},
+    'feeds/videos.xml': '<feed><entry><yt:videoId>$id</yt:videoId><title>$title</title><author><name>$singer</name></author></entry></feed>',
+  };
+
+  test('a song nobody has whole starts with a piece of it, and remembers the choice', () async {
+    open(World(net: piece));
+    expect(await p().play([song('x')]), Stage.ready);
+    expect((now().short, w.sound.what, w.sound.on), (true, 'https://shop.example/x.mp3', true));
     await p().settle(now().song!, const Source(From.youtube, 'thevideo123'));
-    expect((now().stage, w.deck.what), (Stage.ready, 'thevideo123'));
+    expect((now().stage, now().short, w.deck.what), (Stage.ready, false, 'thevideo123'));
     // The same song from somewhere else is known too.
     await p().stop();
     expect(await p().play([song('x')]), Stage.ready);
+    expect(now().short, isFalse);
+  });
+
+  test('not even a piece of it, and it says so', () async {
+    expect(await p().play([song('x')]), Stage.pick);
+    expect(now().on, isFalse);
+  });
+
+  test('finds the whole song on the singer own channel, without asking', () async {
+    open(World(net: known('thevideo123', 'Singer x - Song x (Official Video)'), table: '7\tabc\t'));
+    expect(await p().play([song('x')]), Stage.ready);
+    expect((now().video, w.deck.what), (true, 'thevideo123'));
+    expect(c.read(libraryProvider).known(song('x')).at(From.youtube)!.matched, isNotNull);
+  });
+
+  test('one that will not play gives way to the next by itself', () async {
+    open(World(net: {...known('thevideo123', 'Singer x - Song x'), ...piece}, table: '7\tabc\tothervideo1Song x'));
+    await p().play([song('x')]);
+    expect(w.deck.what, 'thevideo123');
+    w.deck.fail(const DeckRefusal(150));
+    await settle();
+    expect((now().stage, w.deck.what), (Stage.ready, 'othervideo1'));
+    w.deck.fail(const DeckRefusal(150));
+    await settle();
+    expect((now().short, w.sound.what), (true, 'https://shop.example/x.mp3'));
+  });
+
+  test('left to itself it passes over what it only has a piece of', () async {
+    open(World(net: piece));
+    await p().play([free[0], song('x'), free[1]]);
+    w.sound.end();
+    await settle();
+    expect(now().song!.title, 'Song b');
+  });
+
+  Map<String, Object?> like(List<String> names) => {
+    'search/artist': {'data': [{'id': 7, 'name': 'Singer a', 'nb_fan': 9}]},
+    '/artist/7/radio': {
+      'data': [
+        for (final (i, n) in names.indexed) {'id': 100 + i, 'title': 'Song $n', 'duration': 200, 'rank': 5, 'artist': {'id': i, 'name': 'Singer $n'}, 'album': {'title': 'A'}},
+      ],
+    },
+  };
+
+  test('goes on with songs like the last, and only ones it has all of', () async {
+    open(World(net: like(['quiet', 'river']), table: ''));
+    c.read(libraryProvider.notifier).put(c.read(libraryProvider.notifier).remember(song('101', free: true)));
+    await p().play([free[0]]);
+    for (var i = 0; i < 100 && now().queue.length < 2; i++) {
+      await settle();
+    }
+    expect(now().queue.map((s) => s.title), ['Song a', 'Song 101']);
+    w.sound.end();
+    await settle();
+    expect(now().song!.title, 'Song 101');
+  });
+
+  test('stops at the end when told to', () async {
+    open(World(net: like(['river'])));
+    final set = c.read(settingsProvider);
+    c.read(settingsProvider.notifier).set(set.copy(goOn: false));
+    c.read(libraryProvider.notifier).put(c.read(libraryProvider.notifier).remember(song('100', free: true)));
+    await p().play([free[0]]);
+    await settle();
+    expect(now().queue.length, 1);
+    w.sound.end();
+    await settle();
+    expect(now().stage, Stage.idle);
+  });
+
+  test('keeps count of what was heard and what was passed over', () async {
+    await p().play(free);
+    w.sound.tick(120);
+    await p().next();
+    w.sound.tick(5);
+    await p().next();
+    w.sound.tick(1);
+    await p().next();
+    final n = c.read(libraryProvider).counts;
+    expect((n['deezer:a']?.plays, n['deezer:b']?.skips, n['deezer:c']), (1, 1, null));
   });
 
   test('taps faster than answers only play the last one', () async {
@@ -109,11 +199,12 @@ void main() {
     expect((now().stage, now().song!.title), (Stage.stuck, 'Song x'));
   });
 
-  test('a video its owner keeps to YouTube', () async {
+  test('a video its owner keeps to themselves', () async {
     await p().play([song('v', video: 'videovideo1')]);
     w.deck.fail(const DeckRefusal(150));
     await settle();
     expect((now().stage, now().why), (Stage.stuck, Why.refused));
+    // It was the listener's own choice, so it's still theirs.
     expect(c.read(libraryProvider).known(now().song!).at(From.youtube), isNotNull);
   });
 

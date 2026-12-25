@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,8 +13,10 @@ import '../core/page.dart';
 import '../core/press.dart';
 import '../core/skin.dart';
 import '../core/words.dart';
+import '../data/advice.dart';
 import '../data/downloads.dart';
 import '../data/library.dart';
+import '../data/match.dart';
 import '../data/song.dart';
 import 'actions.dart';
 import 'bring.dart';
@@ -49,6 +52,32 @@ final likeProvider = FutureProvider.family<List<Song>, String>((ref, id) async {
   return s == null || s.artist.isEmpty ? const [] : ref.read(placesProvider).like(s);
 }, retry: (_, _) => null);
 
+/// What's suggested, made anew each day and shown at once from last time. The
+/// first few things a new listener likes count straight away.
+final adviceProvider = StreamProvider<Advice>((ref) async* {
+  final n = ref.watch(libraryProvider.select((l) => min(4, l.liked.length + l.stars.length + l.counts.length)));
+  final store = ref.read(storeProvider), was = store.read('advice'), day = DateTime.now().millisecondsSinceEpoch ~/ Duration.millisecondsPerDay;
+  var old = const Advice();
+  if (was is Map) {
+    try {
+      old = Advice.of(was['what'] as Map);
+      if (!old.empty) yield old;
+      if (was['day'] == day && was['n'] == n) return;
+    } catch (_) {
+      // From another version. It's made again below.
+    }
+  }
+  if (n == 0) return;
+  try {
+    final now = await advise(ref.read(placesProvider), ref.read(libraryProvider));
+    if (now.empty) return;
+    store.write('advice', () => {'day': day, 'n': n, 'what': now.toJson()});
+    yield now;
+  } catch (_) {
+    if (old.empty) rethrow;
+  }
+}, retry: (_, _) => null);
+
 class Home extends ConsumerStatefulWidget {
   const Home({super.key});
   @override
@@ -63,6 +92,13 @@ class _HomeState extends ConsumerState<Home> {
   /// Settled once a visit, so the row doesn't change under a finger.
   late final _from = ref.read(libraryProvider).recent.firstOrNull;
 
+  /// Nobody we know anything about yet, so they're asked, for as long as this
+  /// visit lasts.
+  late final _new = () {
+    final l = ref.read(libraryProvider);
+    return l.stars.isEmpty && l.liked.length + l.counts.length < 4;
+  }();
+
   @override
   void dispose() {
     _pull.dispose();
@@ -74,6 +110,7 @@ class _HomeState extends ConsumerState<Home> {
     setState(() => _again = true);
     ref
       ..invalidate(chartProvider)
+      ..invalidate(adviceProvider)
       ..invalidate(givenProvider);
     await Future.wait([
       ref.read(chartProvider.future).then((_) {}, onError: (_) {}),
@@ -86,14 +123,15 @@ class _HomeState extends ConsumerState<Home> {
   Widget build(BuildContext context) {
     final w = context.w, s = context.skin, pad = MediaQuery.paddingOf(context), lib = ref.watch(libraryProvider);
     final chart = ref.watch(chartProvider), top = chart.value ?? const <Song>[], given = ref.watch(givenProvider).value ?? const <Song>[];
-    final close = _from == null ? const <Song>[] : ref.watch(likeProvider(_from)).value ?? const <Song>[];
+    final advice = ref.watch(adviceProvider).value ?? const Advice();
+    final close = _from == null || advice.forYou.length > 3 ? const <Song>[] : ref.watch(likeProvider(_from)).value ?? const <Song>[];
     final open = ref.read(tabProvider.notifier).open;
     final here = [for (final x in lib.songs.values) if (lib.offline(x)) x];
     final country = ref.watch(countryProvider);
 
     // What's gone back to most days, two taps away at most.
     final tiles = <(Widget, String, VoidCallback)>[
-      if (lib.liked.isNotEmpty) (const LikedTile(size: 56, radius: 0), w.liked, () => open(const ListPage(null))),
+      if (lib.liked.isNotEmpty || lib.recent.isNotEmpty || lib.lists.isNotEmpty) (const LikedTile(size: 56, radius: 0), w.liked, () => open(const ListPage(null))),
       if (here.isNotEmpty) (Container(width: 56, height: 56, color: s.ink, alignment: Alignment.center, child: Glyph(Ic.phone, color: s.ground, size: 25)), w.onPhone, () => _toPhone()),
       for (final l in lib.lists) (Mosaic(lib.of(l.songs), size: 56, radius: 0, art: l.art), l.name, () => open(ListPage(l.id))),
     ].take(4).toList();
@@ -164,7 +202,7 @@ class _HomeState extends ConsumerState<Home> {
               SliverToBoxAdapter(
                 child: Column(
                   children: [
-                    _Start(Ic.link, w.startSpotify, w.startSpotifySub, () => open(const BringPage())),
+                    _Start(Ic.link, w.startLink, w.startLinkSub, () => open(const BringPage())),
                     _Start(Ic.phone, w.startPhone, w.startPhoneSub, () => unawaited(findMine(context, ref))),
                   ],
                 ),
@@ -180,6 +218,24 @@ class _HomeState extends ConsumerState<Home> {
                   ),
                 ),
               ),
+            if (_new && top.length > 10) ...[
+              SliverToBoxAdapter(child: Heading(w.whoLike, top: 18)),
+              SliverToBoxAdapter(child: Padding(padding: const EdgeInsets.fromLTRB(20, 0, 20, 8), child: Text(w.whoLikeSub, style: tx(14.5, color: s.soft)))),
+              SliverToBoxAdapter(child: _Who(top)),
+            ],
+            if (advice.forYou.length > 3) ...[
+              SliverToBoxAdapter(child: Heading(w.forYou, top: 18)),
+              SliverToBoxAdapter(child: _shelf(advice.forYou, w.forYou)),
+            ],
+            if (advice.mixes.isNotEmpty) ...[
+              SliverToBoxAdapter(child: Heading(w.mixes)),
+              SliverToBoxAdapter(
+                child: Shelf([
+                  for (final m in advice.mixes)
+                    (coverOf(ref, m.songs.firstWhere((x) => sameArtist(x.artist, m.name), orElse: () => m.songs.first)), w.mixOf(m.name), _names(m), () => open(SongsPage(title: w.mixOf(m.name), songs: AsyncData(m.songs)))),
+                ]),
+              ),
+            ],
             if (close.length > 3) ...[
               SliverToBoxAdapter(child: Heading(w.like1(lib.songs[_from]?.title ?? ''), top: 18)),
               SliverToBoxAdapter(child: _shelf(close, w.similar)),
@@ -209,6 +265,14 @@ class _HomeState extends ConsumerState<Home> {
                   ),
                 ),
             ],
+            if (advice.fresh.isNotEmpty) ...[
+              SliverToBoxAdapter(child: Heading(w.freshOf)),
+              SliverToBoxAdapter(child: Shelf([for (final a in advice.fresh) (pictureOf(ref, a.art), a.title, a.artist, () => open(AlbumPage(a)))])),
+            ],
+            if (advice.singers.length > 2) ...[
+              SliverToBoxAdapter(child: Heading(w.mayLike)),
+              SliverToBoxAdapter(child: singersShelf(ref, advice.singers)),
+            ],
             if (given.length > 3) ...[
               SliverToBoxAdapter(child: Heading(w.given)),
               SliverToBoxAdapter(child: _shelf(given.take(30).toList(), w.given)),
@@ -218,6 +282,12 @@ class _HomeState extends ConsumerState<Home> {
         ),
       ),
     );
+  }
+
+  /// Who else is in a mix.
+  String _names(Mix m) {
+    final seen = <String>{};
+    return [for (final x in m.songs) if (people(x.artist).firstOrNull case final who? when !sameArtist(who, m.name) && seen.add(who)) who].take(3).join(context.w.arabic ? '، ' : ', ');
   }
 
   Widget _shelf(List<Song> all, String name) => Shelf([for (final (i, x) in all.indexed) (coverOf(ref, x), x.title, x.artist, () => unawaited(playAll(ref, all, at: i, name: name)))]);
@@ -244,6 +314,71 @@ class ChartPage extends ConsumerWidget {
           itemBuilder: (_, i) => SongRow(all[i], number: i + 1, onTap: () => playAll(ref, all, at: i, name: name), onMore: () => openSong(context, ref, all[i])),
         ),
       ],
+    );
+  }
+}
+
+/// The singers everybody's listening to, to choose from.
+class _Who extends ConsumerWidget {
+  const _Who(this.top);
+  final List<Song> top;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = context.skin, lib = ref.watch(libraryProvider), by = <String, Song>{};
+    for (final x in top) {
+      final who = people(x.artist).firstOrNull;
+      if (who != null && !by.keys.any((k) => sameArtist(k, who))) by[who] = x;
+    }
+    final all = by.entries.take(24).toList(), scale = MediaQuery.textScalerOf(context);
+    return SizedBox(
+      height: 96 + 12 + scale.scale(14.5) * 1.4 + 6,
+      child: ListView.builder(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        itemCount: all.length,
+        itemBuilder: (_, i) {
+          final e = all[i], on = lib.isStar(e.key);
+          return Press(
+            onTap: () => ref.read(libraryProvider.notifier).star(Artist('', e.key, e.value.art)),
+            label: e.key,
+            on: on,
+            buzz: true,
+            child: Container(
+              width: 108,
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+              child: ExcludeSemantics(
+                child: Column(
+                  children: [
+                    Stack(
+                      children: [
+                        AnimatedOpacity(opacity: on ? .55 : 1, duration: const Duration(milliseconds: 180), child: Pic(coverOf(ref, e.value), size: 96, radius: 48, icon: Ic.singer)),
+                        PositionedDirectional(
+                          end: 0,
+                          bottom: 0,
+                          child: AnimatedScale(
+                            scale: on ? 1 : 0,
+                            duration: Duration(milliseconds: reduceMotion(context) ? 1 : 260),
+                            curve: Curves.easeOutBack,
+                            child: Container(
+                              width: 32,
+                              height: 32,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(color: s.accent, shape: BoxShape.circle),
+                              child: Glyph(Ic.heartOn, size: 17, color: s.onAccent),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 7),
+                    Text(e.key, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: tx(14.5, weight: 600, color: s.ink, height: 1.35)),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 }

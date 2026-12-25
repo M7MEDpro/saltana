@@ -23,7 +23,8 @@ import 'shell.dart';
 
 /// Lyrics made for the record don't fit a video that opens with a story, so
 /// they can be nudged, and stay nudged.
-Duration _heard(WidgetRef ref, String id) => ref.read(clockProvider).at.value + Duration(milliseconds: ref.read(libraryProvider).shift[id] ?? 0);
+/// A short piece starts nobody knows how far in, so nothing is pointed at.
+Duration _heard(WidgetRef ref, String id) => ref.read(playerProvider).short ? const Duration(seconds: -1) : ref.read(clockProvider).at.value + Duration(milliseconds: ref.read(libraryProvider).shift[id] ?? 0);
 
 String? _why(Words w, AsyncValue<Lyrics?> l) => switch (l) {
   AsyncError(:final error) => error is NetTrouble && error.kind == Trouble.offline ? w.lyricsOffline : w.busy,

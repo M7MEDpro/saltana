@@ -21,14 +21,23 @@ class Words {
   String get delete => _('امسح', 'Delete');
 
   // Home
-  String get ask => _('أي أغنية أو مطرب، أو الزق رابط', 'Any song or singer, or paste a link');
+  String get ask => _('أغنية أو مطرب أو playlist، أو الزق رابط', 'Songs, singers, playlists or a link');
   String chart(String country) => country == 'EG' ? _('الأكتر سماعًا في مصر', 'Most played in Egypt') : _('الأكتر سماعًا دلوقتي', 'Most played now');
   String like1(String song) => _('شبه «$song»', 'Like “$song”');
   String get allChart => _('القايمة كلها', 'See the whole chart');
   String get recent => _('سمعتها قريب', 'Played lately');
   String get given => _('تنزل على موبايلك مجانًا', 'Free to keep on your phone');
-  String get startSpotify => _('هات playlist من Spotify', 'Bring a Spotify playlist');
-  String get startSpotifySub => _('انسخ الرابط والزقه هنا', 'Copy its link and paste it here');
+  String get forYou => _('مختارة ليك', 'Made for you');
+  String mixOf(String who) => _('ميكس $who', '$who mix');
+  String get mixes => _('ميكسات على ذوقك', 'Mixes you’ll like');
+  String get freshOf => _('جديد من مطربينك', 'New from your singers');
+  String get mayLike => _('مطربين ممكن يعجبوك', 'Singers you may like');
+  String get whoLike => _('مين بتحب تسمعه؟', 'Who do you like to hear?');
+  String get whoLikeSub => _('اختار كام واحد وهنجهزلك أغاني على ذوقك.', 'Pick a few and we’ll find songs to your taste.');
+  String get mostYours => _('أكتر حاجة سمعتها', 'Your most played');
+  String get moods => _('على حسب مزاجك', 'For your mood');
+  String get startLink => _('هات playlist عندك', 'Bring a playlist you have');
+  String get startLinkSub => _('انسخ رابطها من أي تطبيق والزقه هنا', 'Copy its link from any app and paste it here');
   String get startPhone => _('شغّل الأغاني اللي على موبايلك', 'Play the music on your phone');
   String get startPhoneSub => _('هتلاقيها كلها في مكتبتك', 'It will all be in your library');
   String get noChart => _('القايمة مش بتفتح دلوقتي.', 'The chart isn’t loading right now.');
@@ -41,8 +50,11 @@ class Words {
   String get songsTab => _('أغاني', 'Songs');
   String get singers => _('مطربين', 'Singers');
   String get albums => _('ألبومات', 'Albums');
+  String get listsTab => _('Playlists', 'Playlists');
   String get keepable => _('تتنزّل', 'Can be saved');
   String get singer => _('مطرب', 'Singer');
+  String allSongs(int n) => _('كل الأغاني ($n)', 'All songs ($n)');
+  String get songsHead => _('أغاني', 'Songs');
   String get lastSearches => _('آخر حاجات دوّرت عليها', 'Recent searches');
   String get forget => _('امسحهم', 'Clear');
   String nothing(String q) => _('مفيش حاجة باسم «$q»', 'Nothing found for “$q”');
@@ -56,9 +68,11 @@ class Words {
   // Library
   String get lists => _('Playlists', 'Playlists');
   String get onPhone => _('على موبايلك', 'On your phone');
-  String get liked => _('اللي عجبني', 'Liked songs');
+  String get liked => _('المفضلة', 'Favourites');
   String get newList => _('playlist جديدة', 'New playlist');
   String get listName => _('اسم الـplaylist', 'Playlist name');
+  String get keepList => _('ضيفها لمكتبتك', 'Add to your library');
+  String get listKept => _('في مكتبتك', 'In your library');
   String get make => _('اعملها', 'Create');
   String get rename => _('غيّر الاسم', 'Rename');
   String get arrange => _('رتّب الأغاني', 'Change the order');
@@ -66,14 +80,14 @@ class Words {
   String get deleteList => _('امسح الـplaylist', 'Delete playlist');
   String deleted(String n) => _('اتمسحت «$n»', 'Deleted “$n”');
   String get bring => _('هات من رابط', 'Bring from a link');
-  String get bringSub => _('Spotify أو Deezer أو Apple Music أو YouTube', 'Spotify, Deezer, Apple Music or YouTube');
+  String get bringSub => _('من أي تطبيق أغاني', 'From any music app');
   String get findFiles => _('دوّر على الأغاني اللي على موبايلك', 'Find the music on your phone');
   String filesFound(int n) => n == 0 ? _('مفيش أغاني على موبايلك', 'No music found on your phone') : _('لقينا ${songs(n)} على موبايلك', 'Found ${songs(n)} on your phone');
   String get denied => _('محتاجين إذنك عشان نشوف الأغاني اللي على موبايلك.', 'We need your permission to see the music on your phone.');
   String get openSettings => _('افتح الإعدادات', 'Open settings');
   String get noLists => _('لسه مفيش playlists', 'No playlists yet');
-  String get noListsSub => _('اعمل واحدة، أو هات واحدة عندك في Spotify.', 'Make one, or bring one you have on Spotify.');
-  String get noLiked => _('دوس على القلب وهتلاقي الأغنية هنا', 'Tap the heart and the song will be here');
+  String get noListsSub => _('اعمل واحدة، أو دوّر على واحدة جاهزة، أو هات واحدة بالرابط.', 'Make one, search for one, or bring one by its link.');
+  String get noLiked => _('دوس على القلب جنب أي أغنية وهتلاقيها هنا', 'Tap the heart on any song and it will be here');
   String get noSongs => _('لسه مفيش أغاني', 'No songs yet');
   String get noSongsSub => _('دوّر على أغنية وضيفها هنا.', 'Search for a song and add it here.');
   String get noPhone => _('مفيش أغاني على موبايلك لسه', 'Nothing on your phone yet');
@@ -120,8 +134,8 @@ class Words {
   String get cantOpen => _('مش بتفتح دلوقتي', 'This isn’t opening right now');
 
   // A song
-  String get like => _('عجبتني', 'Like');
-  String get unlike => _('شيلها من اللي عجبني', 'Remove from liked');
+  String get like => _('ضيفها للمفضلة', 'Add to favourites');
+  String get unlike => _('شيلها من المفضلة', 'Remove from favourites');
   String get addTo => _('ضيفها لـplaylist', 'Add to a playlist');
   String added(String l) => _('اتضافت لـ«$l»', 'Added to “$l”');
   String already(String l) => _('موجودة في «$l» من قبل', 'Already in “$l”');
@@ -137,7 +151,9 @@ class Words {
   String get attach => _('عندك ملفها؟ ضيفه', 'Have the file? Add it');
   String get attached => _('تمام، هتشتغل من على موبايلك', 'Done. It plays from your phone now');
   String get toSinger => _('روح للمطرب', 'Go to singer');
-  String get otherVideo => _('غيّر الفيديو', 'Choose another video');
+  String get radio => _('شغّل أغاني شبهها', 'Play songs like this');
+  String get star => _('ضيف المطرب للمفضلة', 'Add singer to favourites');
+  String get otherVideo => _('الأغنية غلط؟ اختار غيرها', 'Wrong song? Choose another');
   String get share => _('شارك', 'Share');
   String get remove => _('شيلها من هنا', 'Remove from here');
   String get removed => _('اتشالت', 'Removed');
@@ -174,35 +190,36 @@ class Words {
   String get endOfSong => _('آخر الأغنية دي', 'End of this song');
   String get sleepOff => _('اقفل المؤقت', 'Turn timer off');
   String sleepAt(String t) => _('هتقف الساعة $t', 'Stops at $t');
+  String get inStars => _('في المفضلة', 'In favourites');
   String get finding => _('بندوّر عليها', 'Finding it');
-  String get tasteOn => _('30 ثانية منها', 'A 30-second taste');
+  String get shortHere => _('ده مقطع قصير منها', 'This is a short part of it');
+  String get shortDock => _('مقطع قصير', 'Short part');
+  String get wholeGo => _('شغّلها كاملة', 'Play it in full');
+  String get wholeShort => _('كاملة', 'Full');
 
   // Choosing the video
-  String get pickTitle => _('اختار الفيديو', 'Choose the video');
-  String get pickWhy => _('مرة واحدة بس. بعدها هتشتغل على طول.', 'Only once. After that it plays straight away.');
+  String get pickTitle => _('اختار الأغنية الكاملة', 'Choose the full song');
+  String get pickWhy => _('مرة واحدة بس. بعدها هتشتغل كاملة على طول.', 'Only once. After that the full song plays straight away.');
   String get pickGo => _('اختار', 'Choose');
-  String get pickNeeds => _('أول مرة تسمعها. اختار الفيديو بتاعها مرة واحدة.', 'First time you play this. Choose its video once.');
-  String get taste => _('اسمع 30 ثانية', 'Hear 30 seconds');
-  String get noTaste => _('مفيش عينة للأغنية دي', 'No sample for this song');
-  String get refused => _('صاحب الفيديو مش سامح يشتغل برّه YouTube.', 'The video’s owner only allows it on YouTube.');
+  String get pickNeeds => _('مش لاقيين الأغنية دي لوحدنا. اختارها مرة، وبعدها هتشتغل على طول.', 'We couldn’t find this one ourselves. Choose it once and it will play from then on.');
+  String get refused => _('الأغنية دي مش راضية تشتغل هنا.', 'This song won’t play here.');
   String get goneVideo => _('مش لاقيين الأغنية دي في مكانها.', 'This song isn’t where it was.');
   // The same reasons, for the strip.
   String get needsNetShort => _('محتاجة نت', 'Needs internet');
   String get needsScreenShort => _('وقفت لما خرجت', 'Stopped when you left');
-  String get refusedShort => _('على YouTube بس', 'Only on YouTube');
+  String get refusedShort => _('مش راضية تشتغل', 'Won’t play');
   String get goneShort => _('مش موجودة', 'Not there any more');
   String get needsNet => _('الأغنية دي محتاجة نت.', 'This song needs internet.');
-  String get needsScreen => _('أغاني YouTube بتشتغل والشاشة مفتوحة بس.', 'YouTube songs only play with the app open.');
-  String get openThere => _('افتحها في YouTube', 'Open in YouTube');
+  String get needsScreen => _('الأغنية دي بتشتغل والتطبيق مفتوح قدامك بس.', 'This song only plays while the app is open in front of you.');
 
   // Bringing a playlist
   String get bringTitle => _('هات playlist', 'Bring a playlist');
-  String get bringHow => _('افتح الـplaylist في Spotify، دوس مشاركة، بعدين نسخ الرابط. لازم تكون عامة.', 'Open the playlist in Spotify, tap Share, then Copy link. It has to be public.');
+  String get bringHow => _('افتح الـplaylist في أي تطبيق أغاني، دوس مشاركة، بعدين نسخ الرابط. لازم تكون عامة.', 'Open the playlist in any music app, tap Share, then Copy link. It has to be public.');
   String get pasteHere => _('الزق الرابط هنا', 'Paste the link here');
   String get paste => _('الزق', 'Paste');
   String get orList => _('أو اكتب أسامي الأغاني، كل أغنية في سطر: الأغنية - المطرب', 'Or type the songs, one per line: song - singer');
   String get fetch => _('هاتها', 'Get it');
-  String get notLink => _('ده مش رابط playlist نعرفه. جرّب رابط من Spotify أو Deezer أو Apple Music أو YouTube.', 'We don’t know that link. Try one from Spotify, Deezer, Apple Music or YouTube.');
+  String get notLink => _('مش لاقيين أغاني في الرابط ده.', 'We couldn’t find any music at that link.');
   String get goneList => _('الـplaylist دي مش عامة، أو اتمسحت.', 'That playlist is private, or it’s gone.');
   String get oddList => _('الموقع غيّر شكل صفحته ومش عارفين نقراها. ممكن تلزق أسامي الأغاني بدل الرابط.', 'The site changed its page and we can’t read it. You can paste the song names instead.');
   String get cut => _('الموقع بيدّي أول جزء بس من الـplaylists الطويلة.', 'The site only hands over the first part of long playlists.');
@@ -218,20 +235,21 @@ class Words {
   String get saves => _('التنزيل', 'Saving');
   String get wifiOnly => _('نزّل على Wi-Fi بس', 'Only save on Wi-Fi');
   String get space => _('المساحة', 'Space used');
-  String get youtube => _('YouTube', 'YouTube');
-  String get keyTitle => _('مفتاح YouTube بتاعك', 'Your YouTube key');
-  String get keyWhy => _('اختياري ومجاني. لما تضيفه، الأبلكيشن بيلاقي الفيديو لوحده من غير ما تختار، لحد 100 أغنية جديدة في اليوم. بيتحفظ على موبايلك بس.', 'Optional and free. With it, the app finds each video by itself, for up to 100 new songs a day. It stays on your phone.');
-  String get keyTired => _('تعبت من الاختيار؟ فيه طريقة مجانية تخليه يلاقيها لوحده.', 'Tired of choosing? There’s a free way to have them found for you.');
-  String get keyShow => _('وريني', 'Show me');
+  String get playing => _('التشغيل', 'Playback');
+  String get goOn => _('كمّل بأغاني شبهها', 'Keep playing similar songs');
+  String get goOnSub => _('لما الأغاني تخلص', 'When the songs run out');
+  String get advanced => _('إعدادات متقدمة', 'Advanced');
+  String get credits => _('الأغاني والكلمات منين', 'Where songs and lyrics come from');
+  String get keyTitle => _('مفتاح البحث الكامل', 'Full search key');
+  String get keyWhy => _('اختياري ومجاني، وبتجيبه من حسابك في Google. بيخلّي أغاني أكتر بكتير تشتغل كاملة من غير ما تختار. بيتحفظ على موبايلك بس.', 'Optional and free, from your own Google account. Many more songs then play in full without you choosing. It stays on your phone.');
   String get keyHow => _('إزاي تجيبه', 'How to get one');
-  String get keyBad => _('المفتاح ده مش شكل مفتاح YouTube.', 'That doesn’t look like a YouTube key.');
+  String get keyBad => _('ده مش شكل المفتاح.', 'That doesn’t look like a key.');
   String get keySaved => _('اتحفظ المفتاح', 'Key saved');
   String get licences => _('رخص البرامج المستخدمة', 'Software licences');
-  String get getKey => _('افتح صفحة المفاتيح', 'Open the key page');
-  String get about => _('الأغاني منين', 'Where songs come from');
+  String get about => _('عن سلطنة', 'About Saltana');
   String get aboutText => _(
-    'البحث بيجمع نتايج Deezer وApple Music وAudius وJamendo وInternet Archive. الأغاني المشهورة بتشتغل من مشغّل YouTube الرسمي. التنزيل للأغاني اللي أصحابها سامحين بيه بس. الكلمات من LRCLIB.',
-    'Search brings together Deezer, Apple Music, Audius, Jamendo and the Internet Archive. Well-known songs play in YouTube’s own player. Only songs whose makers allow it can be saved. Lyrics come from LRCLIB.',
+    'البحث بيجمع نتايج Deezer وApple Music وAudius وJamendo وInternet Archive. الأغاني المشهورة بتشتغل من مشغّل YouTube الرسمي. التنزيل للأغاني اللي أصحابها سامحين بيه بس. الكلمات من LRCLIB، وبيانات المطربين من Wikidata.',
+    'Search brings together Deezer, Apple Music, Audius, Jamendo and the Internet Archive. Well-known songs play in YouTube’s own player. Only songs whose makers allow it can be saved. Lyrics come from LRCLIB, and facts about singers from Wikidata.',
   );
 }
 

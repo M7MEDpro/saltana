@@ -63,6 +63,20 @@ class Told extends Places {
   @override
   Future<List<Album>> albums(String q) async => const [Album('deezer:1', 'إمبارح كان عمري عشرين', 'محمد منير', 'wust', year: '2005'), Album('deezer:2', 'طعم البيوت', 'محمد منير', 'massar', year: '2008'), Album('deezer:3', 'يا أهل العرب والطرب', 'محمد منير', 'fairuz', year: '2012')];
   @override
+  Future<List<Listing>> lists(String q, {int limit = 50}) async => [
+    for (final (i, k) in ['wust', 'massar', 'fairuz', 'yunes', 'hamaki'].indexed) Listing('$i', i == 0 ? q : (made ? ['', 'Slow evenings', 'Harbour songs', 'صباح', 'Long drive'] : ['', 'روقان بالليل', 'أغاني الصبح', 'مشوار طويل', 'قعدة صحاب'])[i], k, 40 + i * 17),
+  ];
+  @override
+  Future<List<Song>> songsIn(String list, {int most = 500}) => chart();
+  @override
+  Future<List<Song>> mood(List<String> names) => chart();
+  @override
+  Future<Artist?> singer(String name) async => Artist(name, name, 'yunes');
+  @override
+  Future<List<Song>> radio(String artist) async => ['bakht', 'massar', 'wust', 'hamaki', 'ansak', 'nesena', 'weeknd', 'daft', 'bohemian', 'umm'].map(s).toList();
+  @override
+  Future<List<Artist>> near(String artist) async => [for (final (i, k) in ['massar', 'wust', 'hamaki', 'bakht', 'ansak'].indexed) Artist('n$i', _names[k]!.$2, k, fans: 9)];
+  @override
   Future<List<Song>> top(String artist) => deezer('');
   @override
   Future<List<Album>> records(Artist by) => albums('');
@@ -74,8 +88,6 @@ class Told extends Places {
   Future<List<Song>> chart() async => ['ansak', 'massar', 'hamaki', 'wust', 'bakht', 'tamally', 'yunes', 'nesena', 'fairuz', 'umm', 'hello', 'daft'].map(s).toList();
   @override
   Future<List<Song>> given() async => ['daft', 'weeknd', 'hello', 'yellow', 'bohemian'].map((k) => s(k, free: true)).toList();
-  @override
-  Future<String?> taste(Song x) async => null;
 }
 
 const words = made ? _song : _lines;

@@ -13,6 +13,7 @@ import '../data/library.dart';
 import '../data/settings.dart';
 import 'actions.dart';
 import 'lyrics.dart' show Toggle;
+import 'shell.dart';
 
 class SettingsPage extends ConsumerWidget {
   const SettingsPage({super.key});
@@ -20,7 +21,6 @@ class SettingsPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final w = context.w, s = context.skin, set = ref.watch(settingsProvider), to = ref.read(settingsProvider.notifier), phone = ref.read(phoneProvider);
     final bytes = ref.watch(libraryProvider.select((l) => l.bytes));
-    Widget text(String t) => Padding(padding: const EdgeInsets.fromLTRB(20, 2, 20, 10), child: Text(t, style: tx(15, color: s.soft, height: 1.55)));
     return Sheaf(
       title: w.settings,
       after: 30,
@@ -47,11 +47,17 @@ class SettingsPage extends ConsumerWidget {
               end: Padding(padding: const EdgeInsetsDirectional.only(end: 14), child: Toggle(on: set.wifiOnly)),
             ),
             PlainRow(min: 54, title: w.space, onTap: null, end: Padding(padding: const EdgeInsetsDirectional.only(end: 14), child: Text(w.size(bytes), style: tx(15.5, color: s.soft)))),
-            Heading(w.keyTitle),
-            text(w.keyWhy),
-            const _Key(),
+            Heading(w.playing),
+            PlainRow(
+              min: 54,
+              title: w.goOn,
+              sub: w.goOnSub,
+              onTap: () => to.set(set.copy(goOn: !set.goOn)),
+              end: Padding(padding: const EdgeInsetsDirectional.only(end: 14), child: Toggle(on: set.goOn)),
+            ),
             Heading(w.about),
-            text(w.aboutText),
+            PlainRow(min: 54, title: w.advanced, onTap: () => ref.read(tabProvider.notifier).open(_Text(w.keyTitle, w.keyWhy, const _Key()))),
+            PlainRow(min: 54, title: w.credits, onTap: () => ref.read(tabProvider.notifier).open(_Text(w.credits, w.aboutText))),
             PlainRow(
               min: 54,
               title: w.licences,
@@ -63,6 +69,34 @@ class SettingsPage extends ConsumerWidget {
       ],
     );
   }
+}
+
+/// A page with something to read on it.
+class _Text extends StatelessWidget {
+  const _Text(this.title, this.text, [this.under]);
+  final String title, text;
+  final Widget? under;
+  @override
+  Widget build(BuildContext context) => Sheaf(
+    title: title,
+    after: 30,
+    slivers: [
+      SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: tx(25, weight: 700, color: context.skin.ink)),
+              const SizedBox(height: 8),
+              Text(text, style: tx(15.5, color: context.skin.soft, height: 1.6)),
+            ],
+          ),
+        ),
+      ),
+      if (under != null) SliverToBoxAdapter(child: under),
+    ],
+  );
 }
 
 class _Key extends ConsumerStatefulWidget {

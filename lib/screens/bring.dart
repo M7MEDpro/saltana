@@ -72,6 +72,11 @@ class _BringPageState extends ConsumerState<BringPage> {
     try {
       final b = await Importer(ref.read(netProvider), ref.read(placesProvider), key: ref.read(settingsProvider).key).bring(link);
       if (!mounted || mine != _ticket) return;
+      // One song needs no page of its own. It's what they wanted to hear.
+      if (b.songs.length == 1 && !link.many || b.songs.length == 1 && link.from == 'short') {
+        unawaited(playOne(ref, b.songs.first));
+        if (widget.text != null) return Navigator.pop(context);
+      }
       setState(() {
         _busy = false;
         _link = link.many ? link.url : null;
@@ -85,6 +90,7 @@ class _BringPageState extends ConsumerState<BringPage> {
         _wrong = switch (e is NetTrouble ? e.kind : Trouble.odd) {
           Trouble.offline => w.cantReach,
           Trouble.busy => w.busy,
+          Trouble.gone || Trouble.odd when link.from == 'page' => w.notLink,
           Trouble.gone => w.goneList,
           Trouble.odd => w.oddList,
         };
@@ -130,13 +136,14 @@ class _BringPageState extends ConsumerState<BringPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (b == null) ...[
+                if (b == null && (widget.text == null || _wrong != null)) ...[
                   Text(w.bringTitle, style: tx(27, weight: 700, color: s.ink)),
                   const SizedBox(height: 4),
                   Text(w.bringHow, style: tx(15.5, color: s.soft, height: 1.55)),
                   const SizedBox(height: 16),
                 ],
-                Field(
+                // Come in by a link, there's nothing left to type.
+                if (widget.text == null || _wrong != null) Field(
                   _t,
                   hint: w.pasteHere,
                   icon: Ic.link,
@@ -149,7 +156,7 @@ class _BringPageState extends ConsumerState<BringPage> {
                     child: Btn(w.paste, tight: true, onTap: _paste, fill: s.ground.withValues(alpha: 0), ink: s.accent),
                   ),
                 ),
-                if (b == null && !_busy) ...[
+                if (b == null && !_busy && (widget.text == null || _wrong != null)) ...[
                   const SizedBox(height: 12),
                   Btn(w.fetch, strong: true, onTap: _t.text.trim().isEmpty ? null : _fetch),
                   if (_wrong != null)

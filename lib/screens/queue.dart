@@ -7,7 +7,6 @@ import '../core/icons.dart';
 import '../core/skin.dart';
 import '../core/words.dart';
 import '../player/player.dart';
-import 'actions.dart';
 
 void openQueue(BuildContext context, WidgetRef ref) => openSheet<void>(context, (_) => const _Queue());
 
@@ -52,10 +51,7 @@ class _Queue extends ConsumerWidget {
         onDismissed: (_) => to.remove(p.at + 1 + i),
         child: SongRow(
           next[i],
-          onTap: () async {
-            final box = boxOf(ref);
-            if (await to.jump(p.at + 1 + i) == Stage.pick) await askVideo(box.read(playerProvider).song!);
-          },
+          onTap: () => to.jump(p.at + 1 + i),
           onMore: null,
           end: ReorderableDragStartListener(
             index: i,

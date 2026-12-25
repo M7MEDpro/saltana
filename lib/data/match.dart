@@ -311,6 +311,12 @@ double fit(String typed, Song s, {Iterable<String> known = const []}) {
       score += .3;
     }
     if (words.length > 1 && byArtist > 0 && byTitle > 0 && byArtist + byTitle >= words.length * .9) score += .25;
+    // "حماقي ما بلاش" is Hamaki's Mabalash, however many words that takes.
+    for (var i = 1; i < words.length; i++) {
+      for (final (who, what) in [(words.sublist(0, i), words.sublist(i)), (words.sublist(i), words.sublist(0, i))]) {
+        if (n.frame.length > 2 && bones(what.join(' ')) == n.frame && who.every((w) => has(w, a) >= .6)) score = max(score, 1.2);
+      }
+    }
     best = max(best, score);
   }
   final n = nameOf(s.title);
@@ -327,6 +333,12 @@ double fit(String typed, Song s, {Iterable<String> known = const []}) {
       best -= .7;
       break;
     }
+  }
+  // The same with only half of the name before the dash.
+  final lead = s.title.split(RegExp(r'\s[-–—]\s'));
+  if (lead.length > 1) {
+    final x = bones(lead.first);
+    if (x.length > 2 && !bones(s.artist).contains(x) && known.any((k) => k != typed && plain(k).split(' ').any((w) => bones(w) == x))) best -= .7;
   }
   return best;
 }

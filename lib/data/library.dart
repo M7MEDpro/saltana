@@ -39,9 +39,13 @@ class Kept {
   factory Kept.of(Map j) => Kept(j['file'] as String, j['bytes'] as int, art: j['art'] as String?);
 }
 
+/// What's been done with a song: heard through, passed over, and the day of
+/// the last of those, counted from 1970.
+typedef Count = ({int plays, int skips, int day});
+
 @immutable
 class Library {
-  Library({this.songs = const {}, this.liked = const [], this.lists = const [], this.recent = const [], this.kept = const {}, this.shift = const {}});
+  Library({this.songs = const {}, this.liked = const [], this.lists = const [], this.recent = const [], this.kept = const {}, this.shift = const {}, this.counts = const {}, this.stars = const []});
 
   final Map<String, Song> songs;
 
@@ -53,6 +57,10 @@ class Library {
 
   /// How far a song's lyrics were nudged, in milliseconds.
   final Map<String, int> shift;
+  final Map<String, Count> counts;
+
+  /// The singers with a heart, newest first.
+  final List<Artist> stars;
 
   late final _by = {
     for (final s in songs.values)
@@ -74,6 +82,10 @@ class Library {
 
   /// [s] with everything that's been learnt about it since.
   Song known(Song s) => songs[idOf(s)] ?? s;
+  bool isStar(String name) => stars.any((a) => plain(a.name) == plain(name) || sameArtist(a.name, name));
+
+  /// What's played most, best first.
+  List<Song> get most => of([for (final e in counts.entries.toList()..sort((a, b) => b.value.plays.compareTo(a.value.plays))) if (e.value.plays > 1) e.key]);
   bool likes(Song s) => _liked.contains(idOf(s));
   Kept? copyOf(Song s) => kept[idOf(s)];
   bool offline(Song s) => copyOf(s) != null || known(s).at(From.file) != null;
@@ -88,6 +100,8 @@ class Library {
     List<String>? recent,
     Map<String, Kept>? kept,
     Map<String, int>? shift,
+    Map<String, Count>? counts,
+    List<Artist>? stars,
   }) => Library(
     songs: songs ?? this.songs,
     liked: liked ?? this.liked,
@@ -95,6 +109,8 @@ class Library {
     recent: recent ?? this.recent,
     kept: kept ?? this.kept,
     shift: shift ?? this.shift,
+    counts: counts ?? this.counts,
+    stars: stars ?? this.stars,
   );
 
   Map<String, dynamic> toJson() {
@@ -102,6 +118,7 @@ class Library {
     final used = {
       ...liked,
       ...recent,
+      ...counts.keys,
       ...kept.keys,
       for (final l in lists) ...l.songs,
       // What the listener matched by hand is worth remembering by itself.
@@ -119,6 +136,8 @@ class Library {
       'recent': recent,
       'kept': {for (final e in kept.entries) e.key: e.value.toJson()},
       'shift': shift,
+      'counts': {for (final e in counts.entries) e.key: [e.value.plays, e.value.skips, e.value.day]},
+      'stars': [for (final a in stars) {'id': a.id, 'name': a.name, 'art': ?a.art}],
     };
   }
 
@@ -129,6 +148,11 @@ class Library {
     recent: (j['recent'] as List).cast<String>(),
     kept: {for (final e in (j['kept'] as Map).entries) e.key as String: Kept.of(e.value as Map)},
     shift: {...((j['shift'] as Map?) ?? const {}).cast<String, int>()},
+    counts: {
+      for (final e in ((j['counts'] as Map?) ?? const {}).entries)
+        if (e.value case [final int plays, final int skips, final int day]) e.key as String: (plays: plays, skips: skips, day: day),
+    },
+    stars: [for (final a in (j['stars'] as List?) ?? const []) Artist((a as Map)['id'] as String, a['name'] as String, a['art'] as String?)],
   );
 }
 
@@ -192,6 +216,25 @@ class Librarian extends Notifier<Library> {
     final (songs, ids) = _take([s]);
     _set(state.copy(songs: songs, recent: [ids.first, ...state.recent.where((x) => x != ids.first)].take(100).toList()));
   }
+
+  /// A song was heard through, or passed over.
+  void heard(Song s, {required bool through}) {
+    final id = state.idOf(s), was = state.counts[id];
+    if (!state.songs.containsKey(id)) return;
+    final n = (plays: (was?.plays ?? 0) + (through ? 1 : 0), skips: (was?.skips ?? 0) + (through ? 0 : 1), day: DateTime.now().millisecondsSinceEpoch ~/ 86400000);
+    final all = {...state.counts, id: n};
+    // The oldest go once there are more than anybody's taste needs.
+    if (all.length > 1500) all.remove(all.entries.reduce((a, b) => a.value.day <= b.value.day ? a : b).key);
+    _set(state.copy(counts: all));
+  }
+
+  bool star(Artist a) {
+    final on = !state.isStar(a.name);
+    _set(state.copy(stars: on ? [a, ...state.stars] : [for (final x in state.stars) if (plain(x.name) != plain(a.name) && !sameArtist(x.name, a.name)) x]));
+    return on;
+  }
+
+  void forget() => _set(state.copy(recent: const []));
 
   Playlist make(String name, {Iterable<Song> songs = const [], String? link, String? art}) {
     final (all, ids) = _take(songs);

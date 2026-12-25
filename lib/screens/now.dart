@@ -83,7 +83,7 @@ class _NowPlayingState extends ConsumerState<NowPlaying> with TickerProviderStat
     _x.animateTo(-way * w, duration: const Duration(milliseconds: 170), curve: easeOut).whenComplete(() {
       if (!mounted) return;
       _x.value = 0;
-      unawaited(ref.read(playerProvider.notifier).jump(to).then((s) => s == Stage.pick && mounted ? askVideo(ref.read(playerProvider).song!) : null));
+      unawaited(ref.read(playerProvider.notifier).jump(to));
     });
   }
 
@@ -324,11 +324,9 @@ class _PlayTap extends ConsumerWidget {
 
 /// The one play button, wherever it's drawn.
 Future<void> pressPlay(WidgetRef ref) async {
-  final p = ref.read(playerProvider), box = boxOf(ref);
+  final p = ref.read(playerProvider);
   if (p.stage == Stage.pick) return askVideo(p.song!);
-  await box.read(playerProvider.notifier).toggle();
-  final now = box.read(playerProvider);
-  if (now.stage == Stage.pick) await askVideo(now.song!);
+  await ref.read(playerProvider.notifier).toggle();
 }
 
 String? whyNot(Words w, Why? why) => switch (why) {
@@ -345,7 +343,8 @@ class _Dock extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final likes = ref.watch(libraryProvider.select((l) => l.likes(song))), clock = ref.watch(clockProvider);
-    final stage = ref.watch(playerProvider.select((p) => p.stage));
+    final (stage, short) = ref.watch(playerProvider.select((p) => (p.stage, p.short)));
+    final w = context.w;
     return Stack(
       children: [
         Positioned.fill(
@@ -362,7 +361,7 @@ class _Dock extends ConsumerWidget {
                       label: context.w.nowPlaying,
                       child: SizedBox(
                         height: 60,
-                        child: Align(alignment: AlignmentDirectional.centerStart, child: _Names(song, why: stage == Stage.stuck ? whyNot(context.w, ref.read(playerProvider).why) : null)),
+                        child: Align(alignment: AlignmentDirectional.centerStart, child: _Names(song, why: stage == Stage.stuck ? whyNot(w, ref.read(playerProvider).why) : (short ? w.shortDock : null))),
                       ),
                     ),
                   ),
@@ -373,7 +372,10 @@ class _Dock extends ConsumerWidget {
                     child: Btn(context.w.pickGo, tight: true, onTap: () => askVideo(song), fill: context.skin.ink, ink: const Color(0xFF1D1A20)),
                   )
                 else ...[
-                  Heart(on: likes, size: 24, onTap: () => ref.read(libraryProvider.notifier).like(song)),
+                  if (short)
+                    Btn(w.wholeShort, tight: true, onTap: () => askVideo(song), fill: context.skin.raised, ink: context.skin.ink)
+                  else
+                    Heart(on: likes, size: 24, onTap: () => ref.read(libraryProvider.notifier).like(song)),
                   const _PlayTap(),
                 ],
               ],
@@ -527,6 +529,7 @@ class _Full extends ConsumerWidget {
                     ),
                   ),
                   if (p.stage == Stage.pick || p.stage == Stage.stuck) _Needs(p) else const Padding(padding: EdgeInsets.fromLTRB(28, 6, 28, 0), child: SeekBar()),
+                  if (p.short) _Piece(song),
                   const _Controls(),
                   _Quiet(words: !roomy),
                   if (roomy) _WordsCard(song: song, bottom: bottom),
@@ -794,13 +797,30 @@ class _Quiet extends ConsumerWidget {
   }
 }
 
+/// Only a piece was found, and here's the way to the rest.
+class _Piece extends StatelessWidget {
+  const _Piece(this.song);
+  final Song song;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(28, 8, 28, 4),
+    child: Row(
+      children: [
+        Expanded(child: Text(context.w.shortHere, style: tx(14.5, color: context.skin.soft))),
+        const SizedBox(width: 10),
+        Btn(context.w.wholeGo, tight: true, onTap: () => askVideo(song), fill: context.skin.ink, ink: const Color(0xFF1D1A20)),
+      ],
+    ),
+  );
+}
+
 /// In the bar's place when a song can't simply be played: why, and what to do.
 class _Needs extends ConsumerWidget {
   const _Needs(this.p);
   final Playing p;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final w = context.w, s = context.skin, song = p.song!, to = ref.read(playerProvider.notifier), video = ref.read(libraryProvider).known(song).at(From.youtube), say = ref.read(noteProvider.notifier);
+    final w = context.w, s = context.skin, song = p.song!, to = ref.read(playerProvider.notifier);
     final (String text, String go, VoidCallback onGo) = p.stage == Stage.pick
         ? (w.pickNeeds, w.pickGo, () => unawaited(askVideo(song)))
         : switch (p.why!) {
@@ -823,11 +843,7 @@ class _Needs extends ConsumerWidget {
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: p.why == Why.refused && video != null
-                    ? Btn(w.openThere, tight: true, onTap: () => ref.read(phoneProvider).open('https://www.youtube.com/watch?v=${video.id}'))
-                    : p.stage == Stage.pick || p.why == Why.gone
-                    ? Btn(w.taste, tight: true, onTap: () async => await to.taste(song) ? null : say.say(w.noTaste))
-                    : Btn(w.next, tight: true, onTap: to.next),
+                child: Btn(w.next, tight: true, onTap: to.next),
               ),
             ],
           ),

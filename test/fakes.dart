@@ -10,6 +10,7 @@ import 'package:saltana/data/downloads.dart';
 import 'package:saltana/data/library.dart';
 import 'package:saltana/data/net.dart';
 import 'package:saltana/data/phone.dart';
+import 'package:saltana/data/singers.dart';
 import 'package:saltana/data/song.dart';
 import 'package:saltana/data/store.dart';
 import 'package:saltana/player/player.dart';
@@ -116,7 +117,9 @@ class FakeNet {
 }
 
 class World {
-  World({Map<String, Object?> net = const {}, Directory? dir, List<Song> files = const []}) : dir = dir ?? Directory.systemTemp.createTempSync('saltana'), net = FakeNet(net), phone = FakePhone(files: files);
+  World({Map<String, Object?> net = const {}, Directory? dir, List<Song> files = const [], this.table = ''}) : dir = dir ?? Directory.systemTemp.createTempSync('saltana'), net = FakeNet(net), phone = FakePhone(files: files);
+  /// Lines of what's known of singers: number, channels, videos.
+  final String table;
   final Directory dir;
   final FakeNet net;
   final FakePhone phone;
@@ -127,6 +130,7 @@ class World {
     storeProvider.overrideWithValue(store),
     netProvider.overrideWithValue(Net(net.client)),
     phoneProvider.overrideWithValue(phone),
+    singersProvider.overrideWithValue(Singers(() async => ByteData.sublistView(Uint8List.fromList(gzip.encode(utf8.encode('\n$table\n')))))),
     countryProvider.overrideWithValue('EG'),
     soundProvider.overrideWithValue(sound),
     deckProvider.overrideWithValue(deck),

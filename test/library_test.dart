@@ -53,6 +53,21 @@ void main() {
     expect(now().liked, ['deezer:c']);
   });
 
+  test('singers and counts are there after closing too', () {
+    lib().star(const Artist('7', 'محمد منير', 'p'));
+    lib().played(song('a'));
+    lib().heard(song('a'), through: true);
+    lib().heard(song('a'), through: true);
+    lib().heard(song('a'), through: false);
+    w.store.flush();
+    open(World(dir: w.dir));
+    expect((now().isStar('محمد منير'), now().stars.single.id), (true, '7'));
+    expect((now().counts['deezer:a']!.plays, now().counts['deezer:a']!.skips), (2, 1));
+    expect(now().most.map((s) => s.id), ['deezer:a']);
+    expect(lib().star(const Artist('7', 'محمد منير', 'p')), isFalse);
+    expect(now().stars, isEmpty);
+  });
+
   test('a broken file falls back to the one before', () {
     lib().like(song('a'));
     w.store.flush();

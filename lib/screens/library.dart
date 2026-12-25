@@ -75,6 +75,8 @@ class LibraryPage extends ConsumerWidget {
       SliverToBoxAdapter(
         child: PlainRow(lead: const LikedTile(size: 52), title: w.liked, sub: lib.liked.isEmpty ? w.noLiked : w.songs(lib.liked.length), onTap: () => open(const ListPage(null))),
       ),
+      if (lib.most.length > 4) SliverToBoxAdapter(child: PlainRow(lead: _mark(context, Ic.again), title: w.mostYours, sub: w.songs(lib.most.length), onTap: () => open(const PastPage(most: true)))),
+      if (lib.recent.isNotEmpty) SliverToBoxAdapter(child: PlainRow(lead: _mark(context, Ic.clock), title: w.recent, sub: w.songs(lib.recent.length), onTap: () => open(const PastPage()))),
       if (lib.lists.isEmpty)
         SliverToBoxAdapter(
           child: Empty(title: w.noLists, sub: w.noListsSub, action: w.bring, onTap: () => open(const BringPage())),
@@ -95,6 +97,14 @@ class LibraryPage extends ConsumerWidget {
         ),
     ];
   }
+
+  Widget _mark(BuildContext context, String icon) => Container(
+    width: 52,
+    height: 52,
+    alignment: Alignment.center,
+    decoration: BoxDecoration(color: context.skin.raised, borderRadius: BorderRadius.circular(6)),
+    child: Glyph(icon, size: 24),
+  );
 
   List<Song> _all(Library lib) => lib.of({...lib.liked, for (final l in lib.lists) ...l.songs, for (final s in lib.songs.values) if (lib.offline(s)) s.id});
 
@@ -119,9 +129,22 @@ class LibraryPage extends ConsumerWidget {
       final same = by.keys.where((k) => k == who || sameArtist(k, who)).firstOrNull ?? who;
       by.putIfAbsent(same, () => []).add(s);
     }
-    final all = by.entries.toList()..sort((a, b) => b.value.length.compareTo(a.value.length));
-    if (all.isEmpty) return [SliverToBoxAdapter(child: Empty(title: w.noSingers, icon: Ic.singer))];
+    final all = [for (final e in by.entries) if (!lib.isStar(e.key)) e]..sort((a, b) => b.value.length.compareTo(a.value.length));
+    if (all.isEmpty && lib.stars.isEmpty) return [SliverToBoxAdapter(child: Empty(title: w.noSingers, icon: Ic.singer))];
     return [
+      SliverList.builder(
+        itemCount: lib.stars.length,
+        itemBuilder: (_, i) {
+          final a = lib.stars[i];
+          return PlainRow(
+            lead: Pic(pictureOf(ref, a.art), size: 52, radius: 26, icon: Ic.singer),
+            title: a.name,
+            sub: w.singer,
+            onTap: () => open(SingerPage(name: a.name, who: a.id.isEmpty ? null : a)),
+            end: Heart(on: true, onTap: () => ref.read(libraryProvider.notifier).star(a)),
+          );
+        },
+      ),
       SliverList.builder(
         itemCount: all.length,
         itemBuilder: (_, i) => PlainRow(
@@ -211,6 +234,27 @@ class LibraryPage extends ConsumerWidget {
             const SizedBox(height: 12),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// What's been played: the latest, or the most.
+class PastPage extends ConsumerWidget {
+  const PastPage({super.key, this.most = false});
+  final bool most;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final w = context.w, s = context.skin, lib = ref.watch(libraryProvider);
+    return SongsPage(
+      title: most ? w.mostYours : w.recent,
+      songs: AsyncData(most ? lib.most.take(100).toList() : lib.of(lib.recent)),
+      lead: Container(
+        width: 112,
+        height: 112,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(color: s.raised, borderRadius: BorderRadius.circular(10)),
+        child: Glyph(most ? Ic.again : Ic.clock, size: 46),
       ),
     );
   }

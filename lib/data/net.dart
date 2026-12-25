@@ -43,6 +43,21 @@ class Net {
   Future<String> text(Uri u, {Map<String, String> headers = const {}, Duration wait = const Duration(seconds: 15)}) async =>
       utf8.decode((await get(u, headers: headers, wait: wait)).bodyBytes, allowMalformed: true);
 
+  /// A page of text, remembered the same way.
+  Future<String> kept(String url, {Duration fresh = const Duration(hours: 1)}) {
+    final had = _kept[url];
+    if (had != null && DateTime.now().difference(had.$1) < fresh) return Future.value(had.$2 as String);
+    return (_going[url] ??= () async {
+      try {
+        final t = await text(Uri.parse(url), wait: const Duration(seconds: 8));
+        _kept[url] = (DateTime.now(), t);
+        return t;
+      } finally {
+        unawaited(_going.remove(url));
+      }
+    }()).then((t) => t! as String);
+  }
+
   /// Asks once for the same thing, however many want it, and remembers it for
   /// [fresh].
   Future<dynamic> json(

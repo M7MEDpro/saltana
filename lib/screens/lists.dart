@@ -47,6 +47,39 @@ class SaveList extends ConsumerWidget {
   }
 }
 
+/// Puts somebody else's list or record in the library, or takes it back out.
+class KeepList extends ConsumerWidget {
+  const KeepList({super.key, required this.name, required this.songs, required this.link, this.art});
+  final String name, link;
+  final List<Song> songs;
+  final String? art;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final w = context.w, s = context.skin, had = ref.watch(libraryProvider.select((l) => l.lists.where((x) => x.link == link).firstOrNull?.id));
+    return Press(
+      label: had == null ? w.keepList : w.listKept,
+      on: had != null,
+      buzz: true,
+      onTap: () {
+        final lib = ref.read(libraryProvider.notifier);
+        if (had != null) {
+          final undo = lib.drop(had);
+          return note(ref, w.removed, action: w.undo, onTap: undo);
+        }
+        lib.make(name, songs: songs, link: link, art: art);
+        note(ref, w.saved(name));
+      },
+      child: Container(
+        width: 54,
+        height: 50,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(color: s.raised, borderRadius: BorderRadius.circular(12)),
+        child: Glyph(had == null ? Ic.heart : Ic.heartOn, size: 23, color: had == null ? s.ink : s.accent),
+      ),
+    );
+  }
+}
+
 /// A picture, a name and a line, above a list of songs.
 class ListHead extends StatelessWidget {
   const ListHead({super.key, required this.art, required this.title, required this.sub});
@@ -255,13 +288,62 @@ class AlbumPage extends ConsumerWidget {
             sub: [album.artist, ?album.year, if (all.isNotEmpty) w.songs(all.length)].join(w.arabic ? '، ' : ', '),
           ),
         ),
-        ..._songs(context, ref, songs, album.title, () => ref.invalidate(albumProvider(album.id))),
+        ..._songs(
+          context,
+          ref,
+          songs,
+          album.title,
+          () => ref.invalidate(albumProvider(album.id)),
+          end: album.id.startsWith('deezer:') ? KeepList(name: album.title, songs: all, art: album.art, link: 'https://www.deezer.com/album/${album.id.substring(7)}') : null,
+        ),
       ],
     );
   }
 }
 
-List<Widget> _songs(BuildContext context, WidgetRef ref, AsyncValue<List<Song>> songs, String name, VoidCallback again) {
+final listingProvider = FutureProvider.autoDispose.family<List<Song>, String>((ref, id) => ref.read(placesProvider).songsIn(id), retry: (_, _) => null);
+
+/// A list somebody else made, opened from a search.
+class ListingPage extends ConsumerWidget {
+  const ListingPage(this.list, {super.key});
+  final Listing list;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final songs = ref.watch(listingProvider(list.id));
+    return SongsPage(
+      title: list.title,
+      art: list.art,
+      count: list.count,
+      songs: songs,
+      again: () => ref.invalidate(listingProvider(list.id)),
+      end: KeepList(name: list.title, songs: songs.value ?? const [], art: list.art, link: list.link),
+    );
+  }
+}
+
+/// Any songs at all under a name, with no more to them than that.
+class SongsPage extends ConsumerWidget {
+  const SongsPage({super.key, required this.title, required this.songs, this.art, this.count, this.again, this.end, this.lead});
+  final String title;
+  final AsyncValue<List<Song>> songs;
+  final String? art;
+  final int? count;
+  final VoidCallback? again;
+  final Widget? end, lead;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final all = songs.value ?? const <Song>[], n = all.isEmpty ? count ?? 0 : all.length;
+    return Sheaf(
+      title: title,
+      slivers: [
+        SliverToBoxAdapter(child: ListHead(art: lead ?? Mosaic(all, size: 112, radius: 10, art: art), title: title, sub: n == 0 ? '' : context.w.songs(n))),
+        ..._songs(context, ref, songs, title, again ?? () {}, end: end),
+      ],
+    );
+  }
+}
+
+List<Widget> _songs(BuildContext context, WidgetRef ref, AsyncValue<List<Song>> songs, String name, VoidCallback again, {Widget? end}) {
   final w = context.w, all = songs.value;
   if (all == null) {
     return [
@@ -273,7 +355,7 @@ List<Widget> _songs(BuildContext context, WidgetRef ref, AsyncValue<List<Song>> 
   if (all.isEmpty) return [SliverToBoxAdapter(child: Empty(title: w.noSongs))];
   return [
     SliverToBoxAdapter(
-      child: PlayRow(onPlay: () => playAll(ref, all, name: name), onMix: () => playAll(ref, all, name: name, shuffle: true), end: SaveList(all)),
+      child: PlayRow(onPlay: () => playAll(ref, all, name: name), onMix: () => playAll(ref, all, name: name, shuffle: true), end: end ?? SaveList(all)),
     ),
     SliverList.builder(
       itemCount: all.length,
@@ -285,15 +367,15 @@ List<Widget> _songs(BuildContext context, WidgetRef ref, AsyncValue<List<Song>> 
   ];
 }
 
-typedef Singer = ({Artist? who, List<Song> songs, List<Album> records});
+typedef Singer = ({Artist? who, List<Song> songs, List<Album> records, List<Artist> near});
 
 /// Found by name, so it can be asked for from any song at all.
 final singerProvider = FutureProvider.autoDispose.family<Singer, String>((ref, name) async {
   final p = ref.read(placesProvider);
   final who = _singers[name] ?? (await p.artists(name)).where((a) => sameArtist(a.name, name)).firstOrNull;
-  if (who == null) return (who: null, songs: const <Song>[], records: const <Album>[]);
-  final (songs, records) = await (p.top(who.id), p.records(who).catchError((_) => const <Album>[])).wait;
-  return (who: who, songs: songs, records: records);
+  if (who == null) return (who: null, songs: const <Song>[], records: const <Album>[], near: const <Artist>[]);
+  final (songs, records, near) = await (p.top(who.id), p.records(who).catchError((_) => const <Album>[]), p.near(who.id).catchError((_) => const <Artist>[])).wait;
+  return (who: who, songs: songs, records: records, near: near);
 }, retry: (_, _) => null);
 final _singers = <String, Artist>{};
 
@@ -329,6 +411,8 @@ class _SingerPageState extends ConsumerState<SingerPage> {
                 Pic(pictureOf(ref, who?.art), size: 148, radius: 74, fine: true, icon: Ic.singer),
                 const SizedBox(height: 14),
                 Semantics(header: true, child: Text(name, textAlign: TextAlign.center, style: tx(28, weight: 700, color: s.ink, height: 1.25))),
+                const SizedBox(height: 10),
+                _Star(lib.isStar(name), () => ref.read(libraryProvider.notifier).star(Artist(who?.id ?? '', name, who?.art))),
               ],
             ),
           ),
@@ -361,22 +445,62 @@ class _SingerPageState extends ConsumerState<SingerPage> {
               child: Shelf([for (final a in records) (pictureOf(ref, a.art), a.title, a.year ?? '', () => ref.read(tabProvider.notifier).open(AlbumPage(a)))]),
             ),
           ],
+          if (got.value?.near case final near? when near.isNotEmpty) ...[
+            SliverToBoxAdapter(child: Heading(w.mayLike)),
+            SliverToBoxAdapter(child: singersShelf(ref, near)),
+          ],
         ],
       ],
     );
   }
 }
 
+/// A heart with a word, since a singer's page has no song for it to sit by.
+class _Star extends StatelessWidget {
+  const _Star(this.on, this.onTap);
+  final bool on;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) => Press(
+    onTap: onTap,
+    label: context.w.star,
+    on: on,
+    buzz: true,
+    child: Container(
+      constraints: const BoxConstraints(minHeight: 44),
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
+      decoration: BoxDecoration(color: context.skin.raised, borderRadius: BorderRadius.circular(24)),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Glyph(on ? Ic.heartOn : Ic.heart, size: 20, color: on ? context.skin.accent : context.skin.ink),
+          const SizedBox(width: 8),
+          Flexible(child: ExcludeSemantics(child: Text(on ? context.w.inStars : context.w.star, style: tx(15, weight: 600, color: context.skin.ink)))),
+        ],
+      ),
+    ),
+  );
+}
+
+Widget singersShelf(WidgetRef ref, List<Artist> all) => Shelf(
+  [for (final a in all) (pictureOf(ref, a.art), a.name, '', () => ref.read(tabProvider.notifier).open(SingerPage(name: a.name, who: a.id.isEmpty ? null : a)))],
+  size: 108,
+  round: true,
+);
+
 /// Covers side by side, to push along.
 class Shelf extends StatelessWidget {
-  const Shelf(this.all, {super.key, this.size = 136});
+  const Shelf(this.all, {super.key, this.size = 136, this.round = false});
   final List<(ImageProvider?, String, String, VoidCallback)> all;
   final double size;
+
+  /// For people, who have a name and nothing under it.
+  final bool round;
   @override
   Widget build(BuildContext context) {
     final s = context.skin, scale = MediaQuery.textScalerOf(context);
     return SizedBox(
-      height: size + 12 + scale.scale(15) * 1.4 + scale.scale(13.5) * 1.4 + 6,
+      height: size + 12 + scale.scale(15) * 1.4 + (round ? 0 : scale.scale(13.5) * 1.4) + 6,
       child: ListView.builder(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -389,12 +513,12 @@ class Shelf extends StatelessWidget {
               width: size + 12,
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: round ? CrossAxisAlignment.center : CrossAxisAlignment.start,
                 children: [
-                  Pic(art, size: size, radius: 8, fine: true),
+                  Pic(art, size: size, radius: round ? size / 2 : 8, fine: true, icon: round ? Ic.singer : Ic.note),
                   const SizedBox(height: 7),
                   Named(title, style: tx(15, weight: 600, color: s.ink, height: 1.35)),
-                  Named(sub, style: tx(13.5, color: s.soft, height: 1.35)),
+                  if (!round) Named(sub, style: tx(13.5, color: s.soft, height: 1.35)),
                 ],
               ),
             ),

@@ -1,7 +1,7 @@
 name: saltana
 description: "One search for every song. Free, with lyrics and playlists, and it works offline."
 publish_to: 'none'
-version: 1.0.0+1
+version: 1.1.0+2
 
 environment:
   sdk: ^3.12.2
@@ -31,6 +31,7 @@ dev_dependencies:
 flutter:
   uses-material-design: false
   assets:
+    - assets/singers.gz
     - assets/fonts/Marhey-OFL.txt
     - assets/fonts/Plex-OFL.txt
   fonts:

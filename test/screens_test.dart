@@ -6,9 +6,11 @@ import 'package:saltana/data/library.dart';
 import 'package:saltana/data/song.dart';
 import 'package:saltana/player/deck.dart';
 import 'package:saltana/player/player.dart';
+import 'package:saltana/screens/bring.dart';
 import 'package:saltana/screens/lists.dart';
 import 'package:saltana/screens/lyrics.dart';
 import 'package:saltana/screens/pick.dart';
+import 'package:saltana/screens/settings.dart';
 import 'package:saltana/screens/shell.dart';
 
 import '../film/stage.dart';
@@ -32,7 +34,7 @@ void main() {
 
   testWidgets('search, play, and go back a step at a time', (t) async {
     final a = await open(t);
-    await t.tap(find.text('أي أغنية أو مطرب، أو الزق رابط'));
+    await t.tap(find.text('أغنية أو مطرب أو playlist، أو الزق رابط'));
     await a.calm();
     expect(a.c.read(tabProvider), 1);
     await t.enterText(find.byType(EditableText), 'محمد منير');
@@ -58,21 +60,80 @@ void main() {
     await a.close();
   });
 
-  testWidgets('a song nobody knows the video of asks for it once', (t) async {
+  testWidgets('a song plays at once, and the chooser waits to be asked for', (t) async {
     final a = await open(t);
-    await t.drag(find.byType(CustomScrollView).first, const Offset(0, -260));
+    a.world.net.answers = {'/track/ansak': {'preview': 'https://shop.example/a.mp3'}};
+    await t.drag(find.byType(CustomScrollView).first, const Offset(0, -500));
     await a.calm();
     await t.tap(find.text('بتمنى أنساك').first);
     await a.calm();
+    expect(find.byType(PickVideo), findsNothing);
+    expect(a.world.sound.what, 'https://shop.example/a.mp3');
+    expect(find.text('مقطع قصير'), findsOneWidget);
+    await t.tap(find.text('كاملة'));
+    await a.calm();
     expect(find.byType(PickVideo), findsOneWidget);
     await back(t, a);
-    expect(find.byType(PickVideo), findsNothing);
-    // Still offered from the strip.
-    expect(find.text('اختار'), findsOneWidget);
     await a.c.read(playerProvider.notifier).settle(a.c.read(playerProvider).song!, const Source(From.youtube, 'abcdefghijk'));
     await a.calm();
     expect(a.world.deck.what, 'abcdefghijk');
     expect(a.c.read(playerProvider).video, isTrue);
+    await a.close();
+  });
+
+  testWidgets('a list made by others is found by name, opened and kept', (t) async {
+    final a = await open(t);
+    a.c.read(tabProvider.notifier).to(1);
+    await a.calm();
+    await t.enterText(find.byType(EditableText), 'سهرة الخميس');
+    await a.calm(1600);
+    // Its very name, so it's above the songs.
+    expect(t.getTopLeft(find.text('سهرة الخميس').last).dy, lessThan(t.getTopLeft(find.text('أغاني').last).dy));
+    await t.tap(find.text('سهرة الخميس').last);
+    await a.calm();
+    expect(find.byType(ListingPage), findsOneWidget);
+    await t.tap(find.byType(KeepList));
+    await a.calm();
+    expect(a.c.read(libraryProvider).lists.first.name, 'سهرة الخميس');
+    await t.tap(find.byType(KeepList));
+    await a.calm();
+    expect(a.c.read(libraryProvider).lists.any((l) => l.name == 'سهرة الخميس'), isFalse);
+    await a.close();
+  });
+
+  testWidgets('a link to one song just plays it', (t) async {
+    final a = Studio(t)..world.phone.sent = 'https://music.example/yellow';
+    a.world.net.answers = {'music.example': '<meta property="og:title" content="Coldplay – Yellow"><meta property="og:type" content="music.song">', 'api.deezer.com/track': {'preview': 'https://shop.example/y.mp3'}};
+    await a.open();
+    await a.calm();
+    expect(a.c.read(playerProvider).song!.title, 'Yellow');
+    expect(find.byType(BringPage), findsNothing);
+    await a.close();
+  });
+
+  testWidgets('somebody new picks singers and gets songs for it', (t) async {
+    final a = await open(t, empty: true);
+    expect(find.text('مين بتحب تسمعه؟'), findsOneWidget);
+    await t.tap(find.bySemanticsLabel('شيرين').first);
+    await a.calm(1600);
+    expect(a.c.read(libraryProvider).isStar('شيرين'), isTrue);
+    expect(find.text('مختارة ليك'), findsOneWidget);
+    await a.close();
+  });
+
+  testWidgets('no screen names the places songs come from', (t) async {
+    final a = await open(t);
+    final named = RegExp('youtube|spotify|deezer|apple music|jamendo|audius', caseSensitive: false);
+    for (var i = 0; i < 3; i++) {
+      a.c.read(tabProvider.notifier).to(i);
+      await a.calm();
+      expect(find.textContaining(named), findsNothing);
+    }
+    for (final page in [const SettingsPage(), const BringPage(), const ListPage(null)]) {
+      a.c.read(tabProvider.notifier).open(page);
+      await a.calm();
+      expect(find.textContaining(named), findsNothing, reason: '$page');
+    }
     await a.close();
   });
 
@@ -154,7 +215,7 @@ void main() {
     final a = Studio(t, empty: true)..world.phone.sent = 'شوف دي https://example.com/nothing';
     await a.open();
     await a.calm();
-    expect(find.textContaining('مش رابط playlist نعرفه'), findsOneWidget);
+    expect(find.textContaining('مش لاقيين أغاني في الرابط ده'), findsOneWidget);
     await a.close();
   });
 

@@ -22,6 +22,7 @@ import '../data/song.dart';
 import 'actions.dart';
 import 'bring.dart';
 import 'lists.dart';
+import 'moods.dart';
 import 'shell.dart';
 import 'song_sheet.dart';
 
@@ -51,6 +52,7 @@ class _SearchState extends ConsumerState<Search> {
   String _asked = '', _askedFree = '';
   bool _busy = false, _busyFree = false;
   int _chip = 0;
+  static const _freeChip = 5;
 
   @override
   void initState() {
@@ -128,7 +130,7 @@ class _SearchState extends ConsumerState<Search> {
     if (l != null) return _open(t);
     _soon?.cancel();
     _ask(t);
-    if (_chip == 4) _askFree(t);
+    if (_chip == _freeChip) _askFree(t);
     _keep();
   }
 
@@ -146,7 +148,10 @@ class _SearchState extends ConsumerState<Search> {
   void _play(List<Song> all, int i) {
     _keep();
     _focus.unfocus();
-    unawaited(playAll(ref, all, at: i, name: _asked));
+    // What follows a song should be like it, not whatever else the search
+    // turned up.
+    final alone = _chip != _freeChip && ref.read(settingsProvider).goOn && !ref.read(libraryProvider).offline(all[i]);
+    unawaited(alone ? playOne(ref, all[i]) : playAll(ref, all, at: i, name: _asked));
   }
 
   @override
@@ -182,11 +187,11 @@ class _SearchState extends ConsumerState<Search> {
               child: SizedBox(
                 width: double.infinity,
                 child: Chips(
-                  [w.all, w.songsTab, w.singers, w.albums, w.keepable],
+                  [w.all, w.songsTab, w.listsTab, w.singers, w.albums, w.keepable],
                   at: _chip,
                   onPick: (i) {
                     setState(() => _chip = i);
-                    if (i == 4) _askFree(_text.text);
+                    if (i == _freeChip) _askFree(_text.text);
                     if (_scroll.hasClients) _scroll.jumpTo(0);
                   },
                 ),
@@ -197,7 +202,7 @@ class _SearchState extends ConsumerState<Search> {
             height: 4,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: (_chip == 4 ? _busyFree : _busy) ? LayoutBuilder(builder: (_, b) => Holding(width: b.maxWidth)) : null,
+              child: (_chip == _freeChip ? _busyFree : _busy) ? LayoutBuilder(builder: (_, b) => Holding(width: b.maxWidth)) : null,
             ),
           ),
           Expanded(
@@ -257,7 +262,7 @@ class _SearchState extends ConsumerState<Search> {
           ),
         ),
       SliverList.builder(
-        itemCount: last.length,
+        itemCount: last.length.clamp(0, 5),
         itemBuilder: (_, i) => PlainRow(
           min: 52,
           lead: Glyph(Ic.clock, size: 21, color: s.soft, weight: 1.7),
@@ -269,6 +274,8 @@ class _SearchState extends ConsumerState<Search> {
           },
         ),
       ),
+      SliverToBoxAdapter(child: Heading(w.moods, top: 18)),
+      const SliverToBoxAdapter(child: Moods()),
       SliverToBoxAdapter(
         child: PlainRow(lead: _box(Ic.link), title: w.bring, sub: w.bringSub, onTap: () => ref.read(tabProvider.notifier).open(const BringPage())),
       ),
@@ -287,14 +294,15 @@ class _SearchState extends ConsumerState<Search> {
   }
 
   List<Widget> _results() {
-    final w = context.w, lib = ref.watch(libraryProvider), free = _chip == 4, f = free ? _free : _found, q = _asked.isEmpty ? _text.text : _asked;
+    final w = context.w, lib = ref.watch(libraryProvider), free = _chip == _freeChip, f = free ? _free : _found, q = _asked.isEmpty ? _text.text : _asked;
     Widget one(Widget x) => SliverToBoxAdapter(child: x);
     final mine = free ? const <Song>[] : _mine(_text.text);
     final got = f?.songs ?? const <Song>[], seen = {for (final s in got) lib.idOf(s)};
     // The listener's own go first when nobody else has them.
     final songs = [for (final s in mine) if (!seen.contains(s.id)) s].take(f == null || got.isEmpty ? 50 : 3).followedBy(got).toList();
     final artists = f?.artists ?? const <Artist>[], albums = f?.albums ?? const <Album>[];
-    final lists = _chip == 0 ? [for (final l in lib.lists) if (plain(l.name).contains(plain(_text.text)) && plain(_text.text).length > 1) l] : const <Playlist>[];
+    final listings = f?.lists ?? const <Listing>[];
+    final lists = _chip == 0 || _chip == 2 ? [for (final l in lib.lists) if (plain(l.name).contains(plain(_text.text)) && plain(_text.text).length > 1) l] : const <Playlist>[];
 
     Widget singer(Artist a, {bool big = false}) => PlainRow(
       min: big ? 80 : 68,
@@ -315,8 +323,14 @@ class _SearchState extends ConsumerState<Search> {
         ref.read(tabProvider.notifier).open(AlbumPage(a));
       },
     );
-    Widget rows() => SliverList.builder(
-      itemCount: songs.length,
+    Widget own(Playlist l) => PlainRow(lead: Mosaic(lib.of(l.songs), size: 52, art: l.art), title: l.name, sub: w.songs(l.songs.length), onTap: () => ref.read(tabProvider.notifier).open(ListPage(l.id)));
+    void openListing(Listing l) {
+      _keep();
+      ref.read(tabProvider.notifier).open(ListingPage(l));
+    }
+
+    Widget rows([int? most]) => SliverList.builder(
+      itemCount: most == null ? songs.length : songs.length.clamp(0, most),
       itemBuilder: (_, i) => SongRow(
         songs[i],
         faded: f?.trouble == Trouble.offline && !lib.offline(songs[i]),
@@ -344,20 +358,48 @@ class _SearchState extends ConsumerState<Search> {
       case 1:
         return songs.isEmpty && done ? none : [rows()];
       case 2:
-        return artists.isEmpty && done ? none : [SliverList.list(children: [for (final a in artists) singer(a)])];
+        return listings.isEmpty && lists.isEmpty && done
+            ? none
+            : [
+                SliverList.list(
+                  children: [
+                    for (final l in lists) own(l),
+                    for (final l in listings) PlainRow(lead: Pic(pictureOf(ref, l.art), size: 52), title: l.title, sub: w.songs(l.count), onTap: () => openListing(l)),
+                  ],
+                ),
+              ];
       case 3:
+        return artists.isEmpty && done ? none : [SliverList.list(children: [for (final a in artists) singer(a)])];
+      case 4:
         return albums.isEmpty && done ? none : [SliverList.list(children: [for (final a in albums) album(a)])];
       default:
-        if (done && songs.isEmpty && artists.isEmpty && albums.isEmpty) return none;
+        if (done && songs.isEmpty && artists.isEmpty && albums.isEmpty && listings.isEmpty) return none;
         // A singer's own name brings the singer up first; a song's doesn't.
         final who = artists.where((a) => sameArtist(a.name, q)).firstOrNull ?? artists.where((a) => named(q, [a.name]).isNotEmpty).firstOrNull;
+        final want = plain(q), shelf = [
+          if (listings.isNotEmpty) ...[
+            one(Heading(w.listsTab)),
+            one(Shelf([for (final l in listings.take(12)) (pictureOf(ref, l.art), l.title, w.songs(l.count), () => openListing(l))])),
+          ],
+        ];
+        // Asked for by its own name, a list comes before songs that only
+        // sound like it.
+        final first = who == null && listings.isNotEmpty && plain(listings.first.title) == want && !songs.take(3).any((s) => plain(nameOf(s.title).shown) == want);
+        void all(int chip) {
+          setState(() => _chip = chip);
+          if (_scroll.hasClients) _scroll.jumpTo(0);
+        }
+
         return [
           if (f?.trouble == Trouble.offline) one(Padding(padding: const EdgeInsets.fromLTRB(20, 6, 20, 8), child: Text(w.offlineHome, style: tx(14.5, color: context.skin.soft)))),
           if (who != null) one(singer(who, big: true)),
-          for (final l in lists.take(2))
-            one(PlainRow(lead: Mosaic(lib.of(l.songs), size: 52, art: l.art), title: l.name, sub: w.songs(l.songs.length), onTap: () => ref.read(tabProvider.notifier).open(ListPage(l.id)))),
-          rows(),
-          if (albums.isNotEmpty && (free || done)) ...[
+          for (final l in lists.take(2)) one(own(l)),
+          if (first) ...[...shelf, one(Heading(w.songsHead))],
+          rows(free ? null : 6),
+          if (!free && songs.length > 6)
+            one(Padding(padding: const EdgeInsets.fromLTRB(20, 6, 20, 0), child: Btn(w.allSongs(songs.length), tight: true, onTap: () => all(1)))),
+          if (!first) ...shelf,
+          if (albums.isNotEmpty) ...[
             one(Heading(w.albums)),
             one(Shelf([
               for (final a in albums.take(12))

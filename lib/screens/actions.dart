@@ -35,12 +35,14 @@ class Turn<T> extends PageRouteBuilder<T> {
       );
 }
 
-/// Plays, and if nobody could say which video a song is, asks.
+/// Plays straight away. If only a piece of a song is to be had, it's the piece
+/// that plays, and the player offers the rest.
 Future<void> playAll(WidgetRef ref, List<Song> songs, {int at = 0, String? name, bool shuffle = false}) async {
-  final box = boxOf(ref);
-  final stage = await box.read(playerProvider.notifier).play(songs, at: at, name: name, shuffle: shuffle);
-  if (stage == Stage.pick) await askVideo(box.read(playerProvider).song!);
+  await boxOf(ref).read(playerProvider.notifier).play(songs, at: at, name: name, shuffle: shuffle);
 }
+
+/// One song, and then others like it.
+Future<void> playOne(WidgetRef ref, Song s) => playAll(ref, [s]);
 
 /// For asking after a wait, when whatever was tapped may be gone.
 ProviderContainer boxOf(WidgetRef ref) => ProviderScope.containerOf(ref.context, listen: false);

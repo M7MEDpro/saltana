@@ -3,12 +3,16 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/downloads.dart';
 import '../data/library.dart';
+import '../data/match.dart';
 import '../data/net.dart';
+import '../data/places.dart';
 import '../data/settings.dart';
+import '../data/singers.dart';
 import '../data/song.dart';
 import '../data/video.dart';
 import 'deck.dart';
@@ -22,7 +26,8 @@ enum Stage {
   finding,
   ready,
 
-  /// Nobody could say which video is this song's, so the listener has to.
+  /// Neither the whole song nor a piece of it was found, so the listener can
+  /// point at it, if they care to.
   pick,
 
   /// It can't be played, for the reason in [Playing.why].
@@ -74,6 +79,9 @@ class Playing {
   bool get shuffled => before != null;
   Song? get song => at < queue.length ? queue[at] : null;
   bool get video => stage == Stage.ready && how == How.video;
+
+  /// Only a piece of it, since the whole song wasn't found.
+  bool get short => stage == Stage.ready && how == How.taste;
   bool get busy => stage == Stage.finding || stage == Stage.ready && waiting;
 
   Playing copy({
@@ -116,7 +124,17 @@ class Clock {
 final clockProvider = Provider<Clock>((_) => Clock());
 final soundProvider = Provider<Voice>((_) => Sound());
 final deckProvider = Provider<Voice>((_) => Deck());
-final videoPlaceProvider = Provider<VideoPlace>((ref) => VideoPlace(ref.watch(netProvider), key: ref.watch(settingsProvider.select((s) => s.key))));
+final singersProvider = Provider<Singers>((_) => Singers(() => rootBundle.load('assets/singers.gz')));
+
+/// One built into the app, if whoever builds it has one.
+const _built = String.fromEnvironment('VIDEO_KEY');
+final videoPlaceProvider = Provider<VideoPlace>(
+  (ref) => VideoPlace(
+    ref.watch(netProvider),
+    singers: ref.watch(singersProvider),
+    key: ref.watch(settingsProvider.select((s) => s.key)) ?? (_built.isEmpty ? null : _built),
+  ),
+);
 final playerProvider = NotifierProvider<Player, Playing>(Player.new);
 
 class Player extends Notifier<Playing> {
@@ -129,6 +147,13 @@ class Player extends Notifier<Playing> {
   /// Songs passed over in a row, so a queue of nothing playable ends.
   int _passed = 0;
   bool _away = false;
+
+  /// The song being heard, until it's been put down as heard or passed over.
+  Song? _hearing;
+
+  /// Why the last video for this song wouldn't play, and how many didn't.
+  Why? _no;
+  int _tries = 0;
 
   Clock get clock => ref.read(clockProvider);
   Voice get _sound => ref.read(soundProvider);
@@ -236,6 +261,8 @@ class Player extends Notifier<Playing> {
 
   Future<void> next({bool tapped = true}) async {
     if (state.queue.isEmpty) return;
+    // Songs like these come after the last one, unless it's told not to.
+    if (state.at + 1 >= state.queue.length) await _grow();
     if (state.at + 1 < state.queue.length) {
       state = state.copy(at: state.at + 1);
     } else if (state.again == Again.all || tapped && state.queue.length > 1) {
@@ -329,23 +356,6 @@ class Player extends Notifier<Playing> {
     if (state.song != null && ref.read(libraryProvider).idOf(state.song!) == song.id) await _start(tapped: true);
   }
 
-  /// Thirty seconds of the song in hand.
-  Future<bool> taste(Song s) async {
-    final ticket = ++_ticket;
-    final url = await ref.read(placesProvider).taste(s).catchError((_) => null);
-    if (url == null || ticket != _ticket) return false;
-    await _use(_sound, How.taste);
-    clock.of.value = const Duration(seconds: 30);
-    await _sound.load(url);
-    return true;
-  }
-
-  void endTaste() {
-    if (state.how != How.taste) return;
-    unawaited(_sound.stop());
-    state = state.copy(stage: Stage.pick, on: false, how: () => null);
-  }
-
   /// Stops by itself after [d], or at the end of this song when null.
   void sleepIn(Duration? d, {bool after = false}) {
     _sleep?.cancel();
@@ -380,9 +390,14 @@ class Player extends Notifier<Playing> {
 
   // ---- what happens then
 
-  Future<Stage> _start({Duration from = Duration.zero, bool tapped = false}) async {
+  Future<Stage> _start({Duration from = Duration.zero, bool tapped = false, bool anew = true}) async {
     final ticket = ++_ticket;
     if (tapped) _passed = 0;
+    if (anew) {
+      _leave();
+      _no = null;
+      _tries = 0;
+    }
     _tapped = tapped;
     _resume = from;
     final song = state.song;
@@ -407,11 +422,16 @@ class Player extends Notifier<Playing> {
     if (ticket != _ticket || !ref.mounted) return state.stage;
     if (way == null) {
       if (!tapped && _away) return _stuck(Why.screen, tapped);
-      state = state.copy(stage: Stage.pick, on: false);
-      return Stage.pick;
+      // Left to itself it goes on to a song it has all of.
+      if (!tapped && state.at + 1 < state.queue.length && ++_passed < state.queue.length) {
+        state = state.copy(at: state.at + 1);
+        return _start();
+      }
+      return _piece(known, ticket);
     }
     if (way.$1 == How.video && _away) return _stuck(Why.screen, tapped);
     final v = way.$1 == How.video ? _deck : _sound;
+    _playing = way.$1 == How.video ? way.$2 : null;
     final on = state.on;
     await _use(v, way.$1, on: on);
     try {
@@ -425,8 +445,98 @@ class Player extends Notifier<Playing> {
       _passed = 0;
       _resume = Duration.zero;
       _lib.played(known);
+      _hearing = known;
+      unawaited(_ahead(ticket));
     }
     return state.stage;
+  }
+
+  /// The half minute that shops let anyone hear. Better than silence, and it
+  /// starts straight away.
+  Future<Stage> _piece(Song s, int ticket) async {
+    final url = await ref.read(placesProvider).taste(s).catchError((_) => null);
+    if (ticket != _ticket || !ref.mounted) return state.stage;
+    if (url == null) {
+      if (_no case final why?) return _stuck(why, true);
+      state = state.copy(stage: Stage.pick, on: false);
+      return Stage.pick;
+    }
+    final on = state.on;
+    await _use(_sound, How.taste, on: on);
+    clock
+      ..at.value = Duration.zero
+      ..of.value = const Duration(seconds: 30);
+    try {
+      await _sound.load(url, play: on);
+    } catch (e) {
+      if (ticket == _ticket) await _broke(e);
+      return state.stage;
+    }
+    if (ticket == _ticket && state.stage == Stage.ready) {
+      _resume = Duration.zero;
+      _lib.played(s);
+      unawaited(_ahead(ticket));
+    }
+    return state.stage;
+  }
+
+  /// Puts down how it went with the song that's being left.
+  void _leave({bool end = false}) {
+    final s = _hearing;
+    _hearing = null;
+    if (s == null) return;
+    final part = clock.part, at = clock.at.value;
+    if (end || part > .5) return _lib.heard(s, through: true);
+    if (_voice != null && at > const Duration(seconds: 2) && at < const Duration(seconds: 40)) _lib.heard(s, through: false);
+  }
+
+  /// Finds the next song while this one plays, so that there's no gap.
+  Future<void> _ahead(int ticket) async {
+    final lib = ref.read(libraryProvider);
+    for (var i = state.at + 1; i < min(state.queue.length, state.at + 7); i++) {
+      try {
+        if (await _way(lib.known(state.queue[i])) != null) return;
+      } on NetTrouble {
+        return;
+      }
+      if (ticket != _ticket || !ref.mounted) return;
+    }
+    if (state.at + 2 >= state.queue.length) await _grow();
+  }
+
+  Future<void>? _growing;
+
+  /// Adds songs like the ones playing to the end of the queue, and only ones
+  /// there's all of.
+  Future<void> _grow() => _growing ??= _more().whenComplete(() => _growing = null);
+  Future<void> _more() async {
+    if (_away || state.again != Again.no || state.queue.isEmpty || !ref.read(settingsProvider).goOn) return;
+    final last = state.queue.last, seeds = <Song>[];
+    for (final s in state.queue.reversed.take(12)) {
+      if (seeds.length < 3 && !seeds.any((x) => sameArtist(x.artist, s.artist))) seeds.add(s);
+    }
+    final all = await Future.wait([for (final s in seeds) ref.read(placesProvider).like(s).then((l) => l, onError: (_) => const <Song>[])]);
+    if (!ref.mounted) return;
+    final lib = ref.read(libraryProvider), near = <Song>[];
+    for (var i = 0; i < 40; i++) {
+      for (final l in all) {
+        if (i < l.length) near.add(l[i]);
+      }
+    }
+    bool fresh(Song s) {
+      final n = lib.counts[lib.idOf(s)];
+      return (n == null || n.skips <= n.plays) && !state.queue.any((q) => q.id == s.id || sameSong(q, s)) && !lib.recent.take(15).contains(lib.idOf(s));
+    }
+
+    final wanted = spread([for (final s in gather(const [], near)) if (fresh(s)) lib.known(s)], most: 4), out = <Song>[];
+    for (var i = 0; i < min(wanted.length, 28) && out.length < 8; i += 4) {
+      final four = wanted.skip(i).take(4).toList();
+      final ways = await Future.wait([for (final s in four) _way(s).then((w) => w, onError: (_) => null)]);
+      if (!ref.mounted) return;
+      out.addAll([for (final (k, w) in ways.indexed) if (w != null) four[k]]);
+    }
+    if (out.isEmpty || state.queue.isEmpty || state.queue.last != last || state.again != Again.no) return;
+    _keep(state.copy(queue: [...state.queue, ...out], before: () => state.before == null ? null : [...state.before!, ...out]));
   }
 
   Future<void> _use(Voice v, How how, {bool on = true}) async {
@@ -450,15 +560,19 @@ class Player extends Notifier<Playing> {
     if (s.whole case final w?) return (How.stream, w.url!);
     final y = s.at(From.youtube);
     final today = DateTime.now().millisecondsSinceEpoch ~/ Duration.millisecondsPerDay;
-    if (y != null && (y.matched == null || today - y.matched! < 30)) return (How.video, y.id);
-    final found = await ref.read(videoPlaceProvider).find(s);
-    if (found == null || _bad.contains(found.id)) return y == null ? null : (How.video, y.id);
+    final good = y != null && !_bad.contains(y.id);
+    if (good && (y.matched == null || today - y.matched! < 30)) return (How.video, y.id);
+    final found = await ref.read(videoPlaceProvider).find(s, not: _bad);
+    if (found == null) return good ? (How.video, y.id) : null;
+    // One the listener chose stays theirs, even while it won't play.
+    if (y != null && y.matched == null) return (How.video, found.id);
     _lib.put(_lib.remember(s).having(found));
     return (How.video, found.id);
   }
 
-  /// Videos found by themselves that wouldn't play.
+  /// Videos that wouldn't play.
   final _bad = <String>{};
+  String? _playing;
 
   Future<Stage> _stuck(Why why, bool tapped) async {
     state = state.copy(stage: Stage.stuck, on: false, why: () => why);
@@ -477,7 +591,11 @@ class Player extends Notifier<Playing> {
   }
 
   Future<void> _broke(Object e) async {
-    if (state.how == How.taste) return endTaste();
+    if (state.how == How.taste) {
+      _voice = null;
+      state = state.copy(stage: Stage.pick, on: false, how: () => null);
+      return;
+    }
     final why = switch (e) {
       DeckRefusal(code: 101 || 150 || 153) => Why.refused,
       DeckRefusal(code: 100 || 2 || 5) => Why.gone,
@@ -487,25 +605,24 @@ class Player extends Notifier<Playing> {
     _resume = clock.at.value;
     _voice = null;
     final s = state.song;
-    // A video found by itself that turns out no good is forgotten.
+    // Another is tried by itself. It's not for the listener to hear about.
     if (s != null && state.how == How.video && why != Why.offline) {
+      if (_playing case final id?) _bad.add(id);
       final k = ref.read(libraryProvider).known(s);
-      final found = k.at(From.youtube);
-      if (found?.matched != null) {
-        _bad.add(found!.id);
-        _lib.put(k.without(From.youtube));
-        // It was our choice, so it's not for the listener to hear about.
-        if (_tapped && !_away) {
-          state = state.copy(stage: Stage.pick, on: false, how: () => null);
-          return;
-        }
+      if (k.at(From.youtube)?.matched != null) _lib.put(k.without(From.youtube));
+      _no = why;
+      _resume = Duration.zero;
+      _hearing = null;
+      if (++_tries < 5) {
+        await _start(tapped: _tapped, anew: false);
+        return;
       }
     }
     await _stuck(why, _tapped && !_away);
   }
 
   Future<void> _over() async {
-    if (state.how == How.taste) return endTaste();
+    _leave(end: true);
     if (state.sleepAfter) {
       state = state.copy(sleepAfter: false);
       return _rest();
@@ -518,6 +635,7 @@ class Player extends Notifier<Playing> {
   }
 
   Future<void> _rest() async {
+    _leave();
     final v = _voice;
     _voice = null;
     _ticket++;

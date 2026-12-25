@@ -50,11 +50,25 @@ void main() {
       expect(r('https://m.youtube.com/watch?v=9qnqYL0eNNI&list=RD9qn'), ('youtube', 'video', '9qnqYL0eNNI'));
       expect(r('https://www.youtube.com/playlist?list=PLabc'), ('youtube', 'playlist', 'PLabc'));
       expect(r('https://spotify.link/abcdef')?.$1, 'short');
+      expect(r('https://open.spotify.com/artist/4gzpq5DPGxSnKTe4SA8HAU'), ('spotify', 'artist', '4gzpq5DPGxSnKTe4SA8HAU'));
+      expect(r('https://www.deezer.com/artist/1314'), ('deezer', 'artist', '1314'));
+      expect(r('https://soundcloud.com/forss/flickermood')?.$1, 'page');
+      expect(r('https://play.anghami.com/song/1038497')?.$1, 'page');
     });
     test('anything else is just words', () {
-      for (final s in ['', 'عمرو دياب', 'https://example.com/playlist/1', 'https://open.spotify.com/', 'https://open.spotify.com/playlist/../../x', 'http://[', 'spotify:x']) {
+      for (final s in ['', 'عمرو دياب', 'https://open.spotify.com/', 'https://open.spotify.com/playlist/../../x', 'http://[', 'spotify:x']) {
         expect(readLink(s), isNull, reason: s);
       }
+    });
+    test('any page that says what song it is about', () {
+      String page(String title, {String about = '', String type = 'music.song', String head = ''}) =>
+          '<title>$head</title><meta property="og:title" content="$title"/><meta content="$about" property="og:description"><meta property="og:type" content="$type">';
+      (String, String)? r(String p, String host) => switch (readPage(p, 'https://$host/x')) { final s? => (s.title, s.artist), _ => null };
+      expect(r(page('Flickermood', head: 'Stream Flickermood by Forss | Listen online for free on SoundCloud'), 'soundcloud.com'), ('Flickermood', 'Forss'));
+      expect(r(page('Blue Moon', about: 'The Marcels · song · 1961'), 'play.anghami.com'), ('Blue Moon', 'The Marcels'));
+      expect(r(page('Coldplay – Yellow'), 'genius.com'), ('Yellow', 'Coldplay'));
+      expect(r(page('Loser - Tame Impala: Song Lyrics, Music Videos &amp; Concerts'), 'www.shazam.com'), ('Loser', 'Tame Impala'));
+      expect(r(page('Some shop', type: 'website'), 'example.com'), isNull);
     });
     test('a real playlist page', () {
       final b = readSpotify(jsonDecode(File('test/real/spotify.json').readAsStringSync()) as Map);

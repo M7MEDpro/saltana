@@ -23,18 +23,23 @@ The songs, singers, words and covers in the pictures and the film are invented, 
 
 ## What it does
 
-- **One search.** Several public catalogues are asked at once and answered as one list, without repeats. Arabic and Latin spellings of the same name find each other.
-- **Plays the whole song.** From the phone if it's there, then from artists who give their music away, then through YouTube's own player.
+- **One search** for songs, singers, albums and playlists. Several public catalogues are asked at once and answered as one list, without repeats. Arabic and Latin spellings of the same name find each other, and so does "ma3ak".
+- **Tap and it plays.** From the phone if the song is there, then from artists who give their music away, then through YouTube's own player. When no full version turns up by itself, a 30 second sample starts, with one button to choose the full one.
+- **Goes on by itself** with songs like the last one when the list ends.
+- **Made for you.** Suggested songs, a mix for each favourite singer, new albums from them and singers like them. It's worked out on the phone from hearts, plays and skips; there's no profile on a server.
+- **Favourites** for songs and singers, and ten moods to pick from.
 - **Offline.** Songs whose artists allow it can be saved, and so can everything already on the phone. A whole list saves with one tap.
 - **Lyrics** that follow the song, and jump to any line you tap.
-- **Playlists by link.** Paste or share a public Spotify, Apple Music, YouTube or Deezer link.
-- Sleep timer, queue, play counts, light and dark, and controls on the lock screen.
+- **Any link.** Paste or share a public song, album, singer or playlist from Spotify, Apple Music, YouTube or Deezer, or a song from Anghami, SoundCloud or Genius.
+- Sleep timer, queue, light and dark, and controls on the lock screen.
 
 ## What it doesn't do
 
 It doesn't save anything from YouTube or Spotify, and it doesn't play YouTube with the screen off: neither service allows it. YouTube's player is shown as it is, with nothing over it.
 
-A public Spotify page lists at most 100 songs, and a YouTube playlist gives its latest 15 unless you add your own free YouTube key in the settings.
+Not every song's full version is found by itself. In a check on 59 songs, 26 were: 14 of 19 well-known ones, and 12 of the 40 most played in Egypt that day. A free YouTube key, added in the settings, lets it search for the rest.
+
+Playlists found by name come from Deezer's public ones. Spotify's open by their link. A public Spotify page lists at most 100 songs, and a YouTube playlist gives its latest 15 unless you add your own free YouTube key in the settings.
 
 ## Where things come from
 
@@ -44,7 +49,7 @@ A public Spotify page lists at most 100 songs, and a YouTube playlist gives its 
 | Free, full songs | Audius, Jamendo (through Openverse), Internet Archive netlabels |
 | Famous songs | YouTube's embedded player |
 | Lyrics | LRCLIB |
-| Official videos | MusicBrainz, Wikidata |
+| Singers' own channels | Wikidata, in a table that ships with the app |
 
 ## Run it
 

@@ -72,4 +72,10 @@ void main() {
       }
     });
   });
+
+  test('a singer and a song that is one word in one place and two in another', () {
+    Song s(String t, String a, int w) => Song(id: '$t$a', title: t, artist: a, sources: const [], weight: w / 100);
+    final out = rank('حماقي ما بلاش', [s("حماقي – ما بلاش", "Melo'Dine", 50), s('ما بلاش (Hijazi Remix)', 'Mohamed Hamaki', 48), s('Mabalash', 'Mohamed Hamaki', 46), s('بتدارى', 'Mohamed Hamaki', 42)]);
+    expect((out.first.title, out.first.artist), ('Mabalash', 'Mohamed Hamaki'));
+  });
 }

@@ -10,17 +10,14 @@ import '../core/held.dart';
 import '../core/icons.dart';
 import '../core/skin.dart';
 import '../core/words.dart';
-import '../data/settings.dart';
 import '../data/song.dart';
 import '../player/player.dart';
 import 'actions.dart';
-import 'settings.dart';
-import 'shell.dart';
 
-final _video = RegExp(r'youtube\.com/(?:watch\?(?:.*&)?v=|shorts/)([\w-]{11})');
+final _address = RegExp(r'youtube\.com/(?:watch\?(?:.*&)?v=|shorts/)([\w-]{11})');
 
 /// The video an address is for, if it's for one.
-String? videoIn(String? url) => url == null ? null : _video.firstMatch(url)?[1];
+String? videoIn(String? url) => url == null ? null : _address.firstMatch(url)?[1];
 
 /// YouTube's own search, opened on the song. Whichever video is tapped is the
 /// one it plays from then on.
@@ -76,14 +73,6 @@ class _PickVideoState extends ConsumerState<PickVideo> {
     unawaited(_web?.loadRequest(Uri.parse('about:blank')));
     Navigator.pop(context);
     unawaited(player.settle(widget.song, Source(From.youtube, id)));
-    // Said once, by when it has become a chore.
-    final set = ref.read(settingsProvider), w = context.w, tabs = ref.read(tabProvider.notifier), stage = ref.read(stageProvider.notifier);
-    ref.read(settingsProvider.notifier).set(set.copy(picks: set.picks + 1));
-    if (set.picks + 1 != 4 || set.key != null) return;
-    note(ref, w.keyTired, action: w.keyShow, onTap: () {
-      stage.close();
-      tabs.open(const SettingsPage());
-    });
   }
 
   @override
@@ -128,32 +117,18 @@ class _PickVideoState extends ConsumerState<PickVideo> {
               border: Border(top: BorderSide(color: s.line)),
             ),
             padding: EdgeInsets.fromLTRB(20, 10, 20, pad.bottom + 10),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Btn(
-                    w.taste,
-                    tight: true,
-                    onTap: () async {
-                      final say = ref.read(noteProvider.notifier);
-                      if (!await ref.read(playerProvider.notifier).taste(song)) say.say(w.noTaste);
-                    },
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Btn(
-                    w.attach,
-                    tight: true,
-                    onTap: () async {
-                      final say = ref.read(noteProvider.notifier), ok = await attachFile(ref, song).catchError((_) => false);
-                      if (!ok || !context.mounted) return;
-                      Navigator.pop(context);
-                      say.say(w.attached);
-                    },
-                  ),
-                ),
-              ],
+            child: SizedBox(
+              width: double.infinity,
+              child: Btn(
+                w.attach,
+                tight: true,
+                onTap: () async {
+                  final say = ref.read(noteProvider.notifier), ok = await attachFile(ref, song).catchError((_) => false);
+                  if (!ok || !context.mounted) return;
+                  Navigator.pop(context);
+                  say.say(w.attached);
+                },
+              ),
             ),
           ),
         ],
