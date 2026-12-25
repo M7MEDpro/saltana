@@ -32,6 +32,7 @@ flutter:
   uses-material-design: false
   assets:
     - assets/singers.gz
+    - assets/moods.gz
     - assets/fonts/Marhey-OFL.txt
     - assets/fonts/Plex-OFL.txt
   fonts:

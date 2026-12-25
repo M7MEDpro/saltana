@@ -61,6 +61,7 @@ flutter run
 ```
 flutter test                          # logic and screens, no net needed
 flutter test film/shots_test.dart     # a picture of every screen, in film/out
+flutter test film/moods_test.dart     # refills the moods that ship with the app (asks the real catalogues)
 flutter test --dart-define=MADE=true film/screens_test.dart   # the pictures above
 flutter test --dart-define=MADE=true film/footage_test.dart   # the shots in the film (needs ffmpeg)
 ```

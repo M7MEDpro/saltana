@@ -1,3 +1,7 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -47,27 +51,45 @@ const moods = [
   Mood('خليجي', 'Khaleeji', 240, ['خليجي'], keyed: true),
 ];
 
-/// Only what plays at a tap, and it grows while the rest is looked for. It's
-/// kept for a few days, so that it's there at once the next time.
+/// What every mood holds in a new copy of the app, so that the first one opened
+/// is there at once too. film/moods_test.dart makes it.
+final startProvider = Provider<Future<ByteData> Function()>((_) => () => rootBundle.load('assets/moods.gz'));
+final _startsProvider = FutureProvider<Map>((ref) async {
+  try {
+    final b = await ref.read(startProvider)();
+    return jsonDecode(utf8.decode(gzip.decode(b.buffer.asUint8List(b.offsetInBytes, b.lengthInBytes)))) as Map;
+  } catch (_) {
+    return const {};
+  }
+}, retry: (_, _) => null);
+
+/// Only what plays at a tap. It's made anew every few days, behind the one
+/// that's shown, and that's for the next time: nothing moves under a finger.
 final moodProvider = StreamProvider.family<List<Song>, (String, bool)>((ref, k) async* {
-  final m = moods.firstWhere((m) => m.ar == k.$1), places = ref.read(placesProvider), video = ref.read(videoPlaceProvider), store = ref.read(storeProvider);
-  final file = 'mood_${m.en}_${k.$2 ? 'ar' : 'en'}', was = store.read(file), day = DateTime.now().millisecondsSinceEpoch ~/ Duration.millisecondsPerDay;
-  if (was is Map && was['v'] == 1 && day - (was['day'] as int) < 3) {
-    yield [for (final s in was['songs'] as List) Song.of(s as Map)];
-    return;
-  }
+  final m = moods.firstWhere((m) => m.ar == k.$1), places = ref.read(placesProvider), video = ref.read(videoPlaceProvider), store = ref.read(storeProvider), lib = ref.read(libraryProvider);
+  final name = '${m.en}_${k.$2 || m.askedEn == null ? 'ar' : 'en'}', file = 'mood_$name', was = store.read(file), day = DateTime.now().millisecondsSinceEpoch ~/ Duration.millisecondsPerDay;
+  List<Song> read(Object? l) => [for (final s in l as List? ?? const []) lib.known(Song.of(s as Map))];
+  final kept = was is Map && was['v'] == 1 ? was : null, had = kept != null ? read(kept['songs']) : read((await ref.read(_startsProvider.future))[name]);
+  if (had.isNotEmpty) yield had;
+  if (kept != null && day - (kept['day'] as int) < 3) return;
   var got = const <Song>[];
-  if (m.kind case final kind?) {
-    yield got = await places.kind(kind);
-  } else {
-    final all = (await places.mood(m.names(Words(k.$2)))).map(ref.read(libraryProvider).known).toList();
-    await for (final l in video.whole(all)) {
-      got = l;
-      if (l.length > 3) yield l;
+  try {
+    if (m.kind case final kind?) {
+      got = await places.kind(kind);
+      if (had.isEmpty) yield got;
+    } else {
+      final all = (await places.mood(m.names(Words(k.$2)))).map(lib.known).toList();
+      await for (final l in video.whole(all)) {
+        got = l;
+        if (had.isEmpty && l.length > 3) yield l;
+      }
+      if (had.isEmpty && got.length < 4) yield all;
     }
-    if (got.length < 4) yield all;
+  } catch (_) {
+    if (had.isEmpty) rethrow;
   }
-  if (got.length > 3) store.write(file, () => {'v': 1, 'day': day, 'songs': [for (final s in got) s.toJson()]});
+  // A bad line finds less, and that's no reason to lose what there was.
+  if (got.length > 3 && got.length * 2 > had.length) store.write(file, () => {'v': 1, 'day': day, 'songs': [for (final s in got) s.toJson()]});
 }, retry: (_, _) => null);
 
 /// All of them, two by two.
