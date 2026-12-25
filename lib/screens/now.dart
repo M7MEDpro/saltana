@@ -366,15 +366,18 @@ class _Dock extends ConsumerWidget {
                     ),
                   ),
                 ),
-                if (stage == Stage.pick)
-                  Padding(
-                    padding: const EdgeInsetsDirectional.only(end: 8),
-                    child: Btn(context.w.pickGo, tight: true, onTap: () => askVideo(song), fill: context.skin.ink, ink: const Color(0xFF1D1A20)),
-                  )
-                else ...[
-                  Heart(on: likes, size: 24, onTap: () => ref.read(libraryProvider.notifier).like(song)),
-                  const _PlayTap(),
-                ],
+                // On a narrow phone the song's name needs the room more.
+                if (stage != Stage.pick && MediaQuery.sizeOf(context).width > 370) Heart(on: likes, size: 24, onTap: () => ref.read(libraryProvider.notifier).like(song)),
+                // Play and next stand as they do on every player.
+                if (stage == Stage.pick) Btn(w.pickGo, tight: true, onTap: () => askVideo(song), fill: context.skin.ink, ink: const Color(0xFF1D1A20)),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  textDirection: TextDirection.ltr,
+                  children: [
+                    if (stage != Stage.pick) const _PlayTap(),
+                    IconTap(Ic.next, label: w.next, onTap: ref.read(playerProvider.notifier).next, size: 26),
+                  ],
+                ),
               ],
             ),
           ),

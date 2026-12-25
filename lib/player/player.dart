@@ -463,6 +463,8 @@ class Player extends Notifier<Playing> {
       }
       if (_no case final why?) return _stuck(why, tapped);
       state = state.copy(stage: Stage.pick, on: false);
+      // Whoever would rather have the next one shouldn't wait for it.
+      unawaited(_ahead(ticket));
       return Stage.pick;
     }
     if (way.$1 == How.video && _away) return _stuck(Why.screen, tapped);
