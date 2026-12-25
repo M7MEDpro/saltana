@@ -192,16 +192,13 @@ class Words {
   String sleepAt(String t) => _('هتقف الساعة $t', 'Stops at $t');
   String get inStars => _('في المفضلة', 'In favourites');
   String get finding => _('بندوّر عليها', 'Finding it');
-  String get shortHere => _('ده مقطع قصير منها', 'This is a short part of it');
-  String get shortDock => _('مقطع قصير', 'Short part');
-  String get wholeGo => _('شغّلها كاملة', 'Play it in full');
-  String get wholeShort => _('كاملة', 'Full');
 
   // Choosing the video
   String get pickTitle => _('اختار الأغنية الكاملة', 'Choose the full song');
   String get pickWhy => _('مرة واحدة بس. بعدها هتشتغل كاملة على طول.', 'Only once. After that the full song plays straight away.');
-  String get pickGo => _('اختار', 'Choose');
-  String get pickNeeds => _('مش لاقيين الأغنية دي لوحدنا. اختارها مرة، وبعدها هتشتغل على طول.', 'We couldn’t find this one ourselves. Choose it once and it will play from then on.');
+  String get pickGo => _('دوّر عليها', 'Find it');
+  String get pickShort => _('مش لاقيينها لوحدنا', 'Not found by itself');
+  String get pickNeeds => _('مش لاقيين الأغنية دي لوحدنا. دوس عليها مرة في نتايج البحث، وبعدها هتشتغل على طول.', 'We couldn’t find this one ourselves. Tap it once in the search results and it will play from then on.');
   String get refused => _('الأغنية دي مش راضية تشتغل هنا.', 'This song won’t play here.');
   String get goneVideo => _('مش لاقيين الأغنية دي في مكانها.', 'This song isn’t where it was.');
   // The same reasons, for the strip.
@@ -223,7 +220,6 @@ class Words {
   String get goneList => _('الـplaylist دي مش عامة، أو اتمسحت.', 'That playlist is private, or it’s gone.');
   String get oddList => _('الموقع غيّر شكل صفحته ومش عارفين نقراها. ممكن تلزق أسامي الأغاني بدل الرابط.', 'The site changed its page and we can’t read it. You can paste the song names instead.');
   String get cut => _('الموقع بيدّي أول جزء بس من الـplaylists الطويلة.', 'The site only hands over the first part of long playlists.');
-  String saveList(int n) => _('احفظ ${songs(n)}', 'Save ${songs(n)}');
   String saved(String n) => _('اتحفظت «$n»', 'Saved “$n”');
 
   // Settings

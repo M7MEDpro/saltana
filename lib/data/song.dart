@@ -97,8 +97,6 @@ class Song {
   Source? at(From f) => sources.where((s) => s.from == f).firstOrNull;
   Source? get whole => sources.where((s) => s.full && s.url != null).firstOrNull;
   Source? get keepable => sources.where((s) => s.keep && s.url != null).firstOrNull;
-  Source? get taste =>
-      sources.where((s) => !s.full && s.url != null && s.from != From.file).firstOrNull;
 
   Song copy({
     String? id,

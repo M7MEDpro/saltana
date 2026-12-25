@@ -54,28 +54,20 @@ void main() {
     expect((now().video, w.deck.on), (false, false));
   });
 
-  const piece = {'/track/x': {'preview': 'https://shop.example/x.mp3'}};
   // What the net says about one singer with a channel of their own.
   Map<String, Object?> known(String id, String title, {String singer = 'Singer x'}) => {
     'search/artist': {'data': [{'id': 7, 'name': singer, 'nb_fan': 9}]},
     'feeds/videos.xml': '<feed><entry><yt:videoId>$id</yt:videoId><title>$title</title><author><name>$singer</name></author></entry></feed>',
   };
 
-  test('a song nobody has whole starts with a piece of it, and remembers the choice', () async {
-    open(World(net: piece));
-    expect(await p().play([song('x')]), Stage.ready);
-    expect((now().short, w.sound.what, w.sound.on), (true, 'https://shop.example/x.mp3', true));
+  test('a song nobody has whole waits to be shown once, and remembers it', () async {
+    expect(await p().play([song('x')]), Stage.pick);
+    expect((now().on, w.sound.what), (false, null));
     await p().settle(now().song!, const Source(From.youtube, 'thevideo123'));
-    expect((now().stage, now().short, w.deck.what), (Stage.ready, false, 'thevideo123'));
+    expect((now().stage, w.deck.what), (Stage.ready, 'thevideo123'));
     // The same song from somewhere else is known too.
     await p().stop();
     expect(await p().play([song('x')]), Stage.ready);
-    expect(now().short, isFalse);
-  });
-
-  test('not even a piece of it, and it says so', () async {
-    expect(await p().play([song('x')]), Stage.pick);
-    expect(now().on, isFalse);
   });
 
   test('finds the whole song on the singer own channel, without asking', () async {
@@ -86,7 +78,7 @@ void main() {
   });
 
   test('one that will not play gives way to the next by itself', () async {
-    open(World(net: {...known('thevideo123', 'Singer x - Song x'), ...piece}, table: '7\tabc\tothervideo1Song x'));
+    open(World(net: known('thevideo123', 'Singer x - Song x'), table: '7\tabc\tothervideo1Song x'));
     await p().play([song('x')]);
     expect(w.deck.what, 'thevideo123');
     w.deck.fail(const DeckRefusal(150));
@@ -94,11 +86,24 @@ void main() {
     expect((now().stage, w.deck.what), (Stage.ready, 'othervideo1'));
     w.deck.fail(const DeckRefusal(150));
     await settle();
-    expect((now().short, w.sound.what), (true, 'https://shop.example/x.mp3'));
+    expect((now().stage, now().why), (Stage.stuck, Why.refused));
   });
 
-  test('left to itself it passes over what it only has a piece of', () async {
-    open(World(net: piece));
+  test('a list played as a whole starts with a song it has all of', () async {
+    await p().play([song('x'), song('y'), free[1], free[2]]);
+    expect((now().song!.title, now().at), ('Song b', 2));
+    // Asked for by itself, it's that one or none.
+    expect(await p().play([song('x'), free[1]], at: 0), Stage.pick);
+    expect(now().song!.title, 'Song x');
+    // Going on and back pass over it too.
+    await p().play([free[0], song('x'), free[1]]);
+    await p().next();
+    expect(now().song!.title, 'Song b');
+    await p().back();
+    expect(now().song!.title, 'Song a');
+  });
+
+  test('left to itself it passes over what it cannot find', () async {
     await p().play([free[0], song('x'), free[1]]);
     w.sound.end();
     await settle();

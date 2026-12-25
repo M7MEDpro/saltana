@@ -205,22 +205,6 @@ class Places {
       if (audiusSong(t) case final s? when s.keepable != null && s.seconds < 600) s,
   ];
 
-  /// A taste of the song. Deezer's go stale within the hour, so they're asked
-  /// for again.
-  Future<String?> taste(Song s) async {
-    final d = s.at(From.deezer);
-    if (d != null) {
-      try {
-        final t = await net.json(Uri.https(_deezer, '/track/${d.id}'), fresh: const Duration(minutes: 5)) as Map;
-        final p = t['preview'] as String?;
-        if (p != null && p.isNotEmpty) return p;
-      } on NetTrouble {
-        // The other place may still have one.
-      }
-    }
-    return s.at(From.itunes)?.url;
-  }
-
   /// The same song as other places know it: its cover, its length, its number.
   Future<Song> fill(Song s) async {
     final found = await deezer('${s.artist} ${s.title}', limit: 8);

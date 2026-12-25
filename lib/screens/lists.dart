@@ -49,13 +49,19 @@ class SaveList extends ConsumerWidget {
 
 /// Puts somebody else's list or record in the library, or takes it back out.
 class KeepList extends ConsumerWidget {
-  const KeepList({super.key, required this.name, required this.songs, required this.link, this.art});
-  final String name, link;
+  const KeepList({super.key, required this.name, required this.songs, required this.link, this.art, this.onKeep});
+  final String name;
+
+  /// Where it came from, which is how it's known again.
+  final String? link;
+
+  /// Does the keeping instead, when there's more to it.
+  final VoidCallback? onKeep;
   final List<Song> songs;
   final String? art;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final w = context.w, s = context.skin, had = ref.watch(libraryProvider.select((l) => l.lists.where((x) => x.link == link).firstOrNull?.id));
+    final w = context.w, s = context.skin, had = ref.watch(libraryProvider.select((l) => link == null ? null : l.lists.where((x) => x.link == link).firstOrNull?.id));
     return Press(
       label: had == null ? w.keepList : w.listKept,
       on: had != null,
@@ -66,6 +72,7 @@ class KeepList extends ConsumerWidget {
           final undo = lib.drop(had);
           return note(ref, w.removed, action: w.undo, onTap: undo);
         }
+        if (onKeep case final keep?) return keep();
         lib.make(name, songs: songs, link: link, art: art);
         note(ref, w.saved(name));
       },

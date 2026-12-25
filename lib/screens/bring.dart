@@ -120,7 +120,8 @@ class _BringPageState extends ConsumerState<BringPage> {
     final l = lib.make(name, songs: b.songs, link: _link, art: b.art);
     ref.read(fillerProvider).fill(b.songs);
     note(ref, w.saved(name));
-    unawaited(Navigator.of(context).pushReplacement(Turn<void>(ListPage(l.id))));
+    // With a link it's known again, and the heart says so. Without one, its own page does.
+    if (_link == null) unawaited(Navigator.of(context).pushReplacement(Turn<void>(ListPage(l.id))));
   }
 
   @override
@@ -182,9 +183,10 @@ class _BringPageState extends ConsumerState<BringPage> {
               ),
             ),
             SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-                child: Btn(w.saveList(b.songs.length), icon: Ic.plus, strong: true, onTap: _save),
+              child: PlayRow(
+                onPlay: () => playAll(ref, b.songs, name: b.name.isEmpty ? null : b.name),
+                onMix: () => playAll(ref, b.songs, name: b.name.isEmpty ? null : b.name, shuffle: true),
+                end: KeepList(name: b.name, songs: b.songs, link: _link, art: b.art, onKeep: _save),
               ),
             ),
           ],

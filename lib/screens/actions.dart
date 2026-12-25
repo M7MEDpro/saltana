@@ -37,7 +37,7 @@ class Turn<T> extends PageRouteBuilder<T> {
 
 /// Plays straight away. If only a piece of a song is to be had, it's the piece
 /// that plays, and the player offers the rest.
-Future<void> playAll(WidgetRef ref, List<Song> songs, {int at = 0, String? name, bool shuffle = false}) async {
+Future<void> playAll(WidgetRef ref, List<Song> songs, {int? at, String? name, bool shuffle = false}) async {
   await boxOf(ref).read(playerProvider.notifier).play(songs, at: at, name: name, shuffle: shuffle);
 }
 

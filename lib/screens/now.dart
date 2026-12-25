@@ -343,7 +343,7 @@ class _Dock extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final likes = ref.watch(libraryProvider.select((l) => l.likes(song))), clock = ref.watch(clockProvider);
-    final (stage, short) = ref.watch(playerProvider.select((p) => (p.stage, p.short)));
+    final stage = ref.watch(playerProvider.select((p) => p.stage));
     final w = context.w;
     return Stack(
       children: [
@@ -361,7 +361,7 @@ class _Dock extends ConsumerWidget {
                       label: context.w.nowPlaying,
                       child: SizedBox(
                         height: 60,
-                        child: Align(alignment: AlignmentDirectional.centerStart, child: _Names(song, why: stage == Stage.stuck ? whyNot(w, ref.read(playerProvider).why) : (short ? w.shortDock : null))),
+                        child: Align(alignment: AlignmentDirectional.centerStart, child: _Names(song, why: stage == Stage.stuck ? whyNot(w, ref.read(playerProvider).why) : (stage == Stage.pick ? w.pickShort : null))),
                       ),
                     ),
                   ),
@@ -372,10 +372,7 @@ class _Dock extends ConsumerWidget {
                     child: Btn(context.w.pickGo, tight: true, onTap: () => askVideo(song), fill: context.skin.ink, ink: const Color(0xFF1D1A20)),
                   )
                 else ...[
-                  if (short)
-                    Btn(w.wholeShort, tight: true, onTap: () => askVideo(song), fill: context.skin.raised, ink: context.skin.ink)
-                  else
-                    Heart(on: likes, size: 24, onTap: () => ref.read(libraryProvider.notifier).like(song)),
+                  Heart(on: likes, size: 24, onTap: () => ref.read(libraryProvider.notifier).like(song)),
                   const _PlayTap(),
                 ],
               ],
@@ -529,7 +526,6 @@ class _Full extends ConsumerWidget {
                     ),
                   ),
                   if (p.stage == Stage.pick || p.stage == Stage.stuck) _Needs(p) else const Padding(padding: EdgeInsets.fromLTRB(28, 6, 28, 0), child: SeekBar()),
-                  if (p.short) _Piece(song),
                   const _Controls(),
                   _Quiet(words: !roomy),
                   if (roomy) _WordsCard(song: song, bottom: bottom),
@@ -795,23 +791,6 @@ class _Quiet extends ConsumerWidget {
       ),
     );
   }
-}
-
-/// Only a piece was found, and here's the way to the rest.
-class _Piece extends StatelessWidget {
-  const _Piece(this.song);
-  final Song song;
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(28, 8, 28, 4),
-    child: Row(
-      children: [
-        Expanded(child: Text(context.w.shortHere, style: tx(14.5, color: context.skin.soft))),
-        const SizedBox(width: 10),
-        Btn(context.w.wholeGo, tight: true, onTap: () => askVideo(song), fill: context.skin.ink, ink: const Color(0xFF1D1A20)),
-      ],
-    ),
-  );
 }
 
 /// In the bar's place when a song can't simply be played: why, and what to do.

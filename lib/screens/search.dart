@@ -384,7 +384,7 @@ class _SearchState extends ConsumerState<Search> {
         ];
         // Asked for by its own name, a list comes before songs that only
         // sound like it.
-        final first = who == null && listings.isNotEmpty && plain(listings.first.title) == want && !songs.take(3).any((s) => plain(nameOf(s.title).shown) == want);
+        final first = who == null && listings.isNotEmpty && plain(listings.first.title) == want && !songs.take(3).any((s) => _meant(s, want));
         void all(int chip) {
           setState(() => _chip = chip);
           if (_scroll.hasClients) _scroll.jumpTo(0);
@@ -412,4 +412,11 @@ class _SearchState extends ConsumerState<Search> {
         ];
     }
   }
+}
+
+/// Whether it's this song that was typed, though a list goes by the same name:
+/// it has its singer in it, or everyone knows the song.
+bool _meant(Song s, String want) {
+  final t = plain(nameOf(s.title).shown), has = '$t ${plain(s.artist)}'.split(' ');
+  return t == want ? s.weight > .5 : want.split(' ').every(has.contains);
 }

@@ -60,17 +60,15 @@ void main() {
     await a.close();
   });
 
-  testWidgets('a song plays at once, and the chooser waits to be asked for', (t) async {
+  testWidgets('a song that is not found says so, and is asked for once', (t) async {
     final a = await open(t);
-    a.world.net.answers = {'/track/ansak': {'preview': 'https://shop.example/a.mp3'}};
     await t.drag(find.byType(CustomScrollView).first, const Offset(0, -500));
     await a.calm();
     await t.tap(find.text('بتمنى أنساك').first);
     await a.calm();
     expect(find.byType(PickVideo), findsNothing);
-    expect(a.world.sound.what, 'https://shop.example/a.mp3');
-    expect(find.text('مقطع قصير'), findsOneWidget);
-    await t.tap(find.text('كاملة'));
+    expect(find.text('مش لاقيينها لوحدنا'), findsOneWidget);
+    await t.tap(find.text('دوّر عليها'));
     await a.calm();
     expect(find.byType(PickVideo), findsOneWidget);
     await back(t, a);
@@ -108,6 +106,22 @@ void main() {
     await a.calm();
     expect(a.c.read(playerProvider).song!.title, 'Yellow');
     expect(find.byType(BringPage), findsNothing);
+    await a.close();
+  });
+
+  testWidgets('a link to a list opens it ready to play', (t) async {
+    final a = Studio(t)..world.phone.sent = 'https://www.deezer.com/playlist/77';
+    a.world.net.answers = {'api.deezer.com/playlist/77': {'title': 'By the sea', 'nb_tracks': 12, 'picture_big': 'p'}};
+    await a.open();
+    await a.calm();
+    expect(find.text('By the sea'), findsOneWidget);
+    await t.tap(find.byType(KeepList));
+    await a.calm();
+    expect(a.c.read(libraryProvider).lists.first.name, 'By the sea');
+    expect(find.byType(BringPage), findsOneWidget);
+    await t.tap(find.text('شغّل'));
+    await a.calm();
+    expect(a.c.read(playerProvider).queue.length, 12);
     await a.close();
   });
 

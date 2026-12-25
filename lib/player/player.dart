@@ -34,7 +34,7 @@ enum Stage {
   stuck,
 }
 
-enum How { file, stream, video, taste }
+enum How { file, stream, video }
 
 enum Why { offline, refused, gone, screen }
 
@@ -80,8 +80,6 @@ class Playing {
   Song? get song => at < queue.length ? queue[at] : null;
   bool get video => stage == Stage.ready && how == How.video;
 
-  /// Only a piece of it, since the whole song wasn't found.
-  bool get short => stage == Stage.ready && how == How.taste;
   bool get busy => stage == Stage.finding || stage == Stage.ready && waiting;
 
   Playing copy({
@@ -205,7 +203,7 @@ class Player extends Notifier<Playing> {
   bool _mine(Voice v) => identical(v, _voice) && state.stage == Stage.ready;
 
   void save() {
-    final p = state, ms = p.how == How.taste ? 0 : clock.at.value.inMilliseconds;
+    final p = state, ms = clock.at.value.inMilliseconds;
     ref.read(storeProvider).write('queue', () => {
       // A queue can be a whole library; what's near is what matters.
       'queue': [for (final s in p.queue.skip(max(0, p.at - 50)).take(300)) s.toJson()],
@@ -218,16 +216,17 @@ class Player extends Notifier<Playing> {
 
   // ---- what the listener does
 
-  /// Plays [songs] from [at]. Comes back once it's known how it went.
-  Future<Stage> play(List<Song> songs, {int at = 0, String? name, bool shuffle = false}) {
+  /// Plays [songs] from [at], or from the first there's all of when nobody
+  /// said where. Comes back once it's known how it went.
+  Future<Stage> play(List<Song> songs, {int? at, String? name, bool shuffle = false}) {
     if (songs.isEmpty) return Future.value(state.stage);
     if (shuffle) {
       final mixed = [...songs]..shuffle();
       state = state.copy(queue: mixed, at: 0, before: () => songs, name: () => name);
     } else {
-      state = state.copy(queue: songs, at: at, before: () => null, name: () => name);
+      state = state.copy(queue: songs, at: at ?? 0, before: () => null, name: () => name);
     }
-    return _start(tapped: true);
+    return _start(tapped: true, any: at == null);
   }
 
   Future<Stage> jump(int i) {
@@ -270,14 +269,14 @@ class Player extends Notifier<Playing> {
     } else {
       return _rest();
     }
-    await _start(tapped: tapped);
+    await _start(tapped: tapped, any: tapped);
   }
 
   Future<void> back() async {
     // Early in a song it means the one before; later on, from the top.
     if (state.at == 0 || clock.at.value > const Duration(seconds: 4)) return seek(Duration.zero);
     state = state.copy(at: state.at - 1);
-    await _start(tapped: true);
+    await _start(tapped: true, back: true);
   }
 
   Future<void> seek(Duration to) async {
@@ -390,7 +389,7 @@ class Player extends Notifier<Playing> {
 
   // ---- what happens then
 
-  Future<Stage> _start({Duration from = Duration.zero, bool tapped = false, bool anew = true}) async {
+  Future<Stage> _start({Duration from = Duration.zero, bool tapped = false, bool anew = true, bool any = false, bool back = false}) async {
     final ticket = ++_ticket;
     if (tapped) _passed = 0;
     if (anew) {
@@ -427,7 +426,17 @@ class Player extends Notifier<Playing> {
         state = state.copy(at: state.at + 1);
         return _start();
       }
-      return _piece(known, ticket);
+      if (any || back) {
+        final i = await _firstWhole(ticket, back: back);
+        if (ticket != _ticket || !ref.mounted) return state.stage;
+        if (i != null) {
+          state = state.copy(at: i);
+          return _start(tapped: true);
+        }
+      }
+      if (_no case final why?) return _stuck(why, tapped);
+      state = state.copy(stage: Stage.pick, on: false);
+      return Stage.pick;
     }
     if (way.$1 == How.video && _away) return _stuck(Why.screen, tapped);
     final v = way.$1 == How.video ? _deck : _sound;
@@ -451,33 +460,21 @@ class Player extends Notifier<Playing> {
     return state.stage;
   }
 
-  /// The half minute that shops let anyone hear. Better than silence, and it
-  /// starts straight away.
-  Future<Stage> _piece(Song s, int ticket) async {
-    final url = await ref.read(placesProvider).taste(s).catchError((_) => null);
-    if (ticket != _ticket || !ref.mounted) return state.stage;
-    if (url == null) {
-      if (_no case final why?) return _stuck(why, true);
-      state = state.copy(stage: Stage.pick, on: false);
-      return Stage.pick;
+  /// The nearest song there's all of, when it's a list that was asked for and
+  /// not this very song.
+  Future<int?> _firstWhole(int ticket, {bool back = false}) async {
+    final lib = ref.read(libraryProvider), q = state.queue;
+    final near = [
+      if (back) for (var i = state.at - 1; i >= 0; i--) i else for (var i = state.at + 1; i < q.length; i++) i,
+    ];
+    for (var n = 0; n < min(near.length, 16); n += 4) {
+      final four = near.skip(n).take(4).toList();
+      final ways = await Future.wait([for (final s in [for (final i in four) q[i]]) _way(lib.known(s)).then((w) => w, onError: (_) => null)]);
+      if (ticket != _ticket || !ref.mounted) return null;
+      final k = ways.indexWhere((w) => w != null && (w.$1 != How.video || !_away));
+      if (k >= 0) return four[k];
     }
-    final on = state.on;
-    await _use(_sound, How.taste, on: on);
-    clock
-      ..at.value = Duration.zero
-      ..of.value = const Duration(seconds: 30);
-    try {
-      await _sound.load(url, play: on);
-    } catch (e) {
-      if (ticket == _ticket) await _broke(e);
-      return state.stage;
-    }
-    if (ticket == _ticket && state.stage == Stage.ready) {
-      _resume = Duration.zero;
-      _lib.played(s);
-      unawaited(_ahead(ticket));
-    }
-    return state.stage;
+    return null;
   }
 
   /// Puts down how it went with the song that's being left.
@@ -591,13 +588,8 @@ class Player extends Notifier<Playing> {
   }
 
   Future<void> _broke(Object e) async {
-    if (state.how == How.taste) {
-      _voice = null;
-      state = state.copy(stage: Stage.pick, on: false, how: () => null);
-      return;
-    }
     final why = switch (e) {
-      DeckRefusal(code: 101 || 150 || 153) => Why.refused,
+      DeckRefusal(code: 101 || 150 || 152 || 153) => Why.refused,
       DeckRefusal(code: 100 || 2 || 5) => Why.gone,
       DeckRefusal() => Why.offline,
       _ => state.how == How.file ? Why.gone : Why.offline,

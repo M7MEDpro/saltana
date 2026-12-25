@@ -24,7 +24,7 @@ The songs, singers, words and covers in the pictures and the film are invented, 
 ## What it does
 
 - **One search** for songs, singers, albums and playlists. Several public catalogues are asked at once and answered as one list, without repeats. Arabic and Latin spellings of the same name find each other, and so does "ma3ak".
-- **Tap and it plays.** From the phone if the song is there, then from artists who give their music away, then through YouTube's own player. When no full version turns up by itself, a 30 second sample starts, with one button to choose the full one.
+- **Tap and it plays.** From the phone if the song is there, then from artists who give their music away, then through YouTube's own player. Always the whole song, never a sample. A list passes over a song it can't find in full, and one tapped by itself can be found with one button, once.
 - **Goes on by itself** with songs like the last one when the list ends.
 - **Made for you.** Suggested songs, a mix for each favourite singer, new albums from them and singers like them. It's worked out on the phone from hearts, plays and skips; there's no profile on a server.
 - **Favourites** for songs and singers, and ten moods to pick from.

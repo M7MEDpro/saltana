@@ -177,10 +177,10 @@ class Studio {
     }
   }
 
-  Future<void> shot(String name) async {
+  Future<void> shot(String name, {double scale = 1.5}) async {
     await t.runAsync(() async {
       final b = _key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
-      final img = await b.toImage(pixelRatio: 1.5);
+      final img = await b.toImage(pixelRatio: scale);
       final png = await img.toByteData(format: ui.ImageByteFormat.png);
       File('film/out/$name.png')
         ..createSync(recursive: true)
