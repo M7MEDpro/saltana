@@ -18,6 +18,8 @@ import '../data/downloads.dart';
 import '../data/library.dart';
 import '../data/match.dart';
 import '../data/song.dart';
+import '../data/video.dart' show VideoPlace;
+import '../player/player.dart';
 import 'actions.dart';
 import 'bring.dart';
 import 'library.dart';
@@ -69,14 +71,32 @@ final adviceProvider = StreamProvider<Advice>((ref) async* {
   }
   if (n == 0) return;
   try {
-    final now = await advise(ref.read(placesProvider), ref.read(libraryProvider));
+    final lib = ref.read(libraryProvider), video = ref.read(videoPlaceProvider);
+    var now = await advise(ref.read(placesProvider), lib);
     if (now.empty) return;
+    if (old.empty) yield now;
+    now = Advice(forYou: await _whole(video, now.forYou.map(lib.known).toList()), mixes: now.mixes, singers: now.singers, fresh: now.fresh);
     store.write('advice', () => {'day': day, 'n': n, 'what': now.toJson()});
     yield now;
   } catch (_) {
     if (old.empty) rethrow;
   }
 }, retry: (_, _) => null);
+
+/// Those that play as soon as they're tapped, as long as there are enough: it
+/// isn't much of a suggestion if it has to be looked for.
+Future<List<Song>> _whole(VideoPlace video, List<Song> all) async {
+  final out = <Song>[];
+  for (var i = 0; i < all.length && out.length < 20; i += 5) {
+    out.addAll(
+      (await Future.wait<Song?>([
+        for (final s in all.skip(i).take(5))
+          if (s.whole != null || s.at(From.youtube) != null) Future.value(s) else video.find(s).then((v) => v == null ? null : s.having(v), onError: (_) => null),
+      ])).nonNulls,
+    );
+  }
+  return out.length < 6 ? all : out;
+}
 
 class Home extends ConsumerStatefulWidget {
   const Home({super.key});

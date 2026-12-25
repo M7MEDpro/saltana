@@ -30,7 +30,7 @@ The songs, singers, words and covers in the pictures and the film are invented, 
 - **Favourites** for songs and singers, and ten moods to pick from.
 - **Offline.** Songs whose artists allow it can be saved, and so can everything already on the phone. A whole list saves with one tap.
 - **Lyrics** that follow the song, and jump to any line you tap.
-- **Any link.** Paste or share a public song, album, singer or playlist from Spotify, Apple Music, YouTube or Deezer, or a song from Anghami, SoundCloud or Genius.
+- **Any link.** Paste or share a public song, album, singer or playlist from Spotify, Apple Music, YouTube or Deezer, or a song from SoundCloud or Genius.
 - Sleep timer, queue, light and dark, and controls on the lock screen.
 
 ## What it doesn't do

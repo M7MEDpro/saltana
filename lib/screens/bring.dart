@@ -128,7 +128,7 @@ class _BringPageState extends ConsumerState<BringPage> {
   Widget build(BuildContext context) {
     final w = context.w, s = context.skin, b = _got;
     return Sheaf(
-      title: w.bringTitle,
+      title: b == null || b.name.isEmpty ? w.bringTitle : b.name,
       after: 30,
       slivers: [
         SliverToBoxAdapter(

@@ -7,6 +7,7 @@ import 'package:saltana/data/song.dart';
 import 'package:saltana/player/deck.dart';
 import 'package:saltana/player/player.dart';
 import 'package:saltana/screens/bring.dart';
+import 'package:saltana/screens/home.dart';
 import 'package:saltana/screens/lists.dart';
 import 'package:saltana/screens/lyrics.dart';
 import 'package:saltana/screens/pick.dart';
@@ -114,7 +115,7 @@ void main() {
     a.world.net.answers = {'api.deezer.com/playlist/77': {'title': 'By the sea', 'nb_tracks': 12, 'picture_big': 'p'}};
     await a.open();
     await a.calm();
-    expect(find.text('By the sea'), findsOneWidget);
+    expect(find.text('By the sea'), findsWidgets);
     await t.tap(find.byType(KeepList));
     await a.calm();
     expect(a.c.read(libraryProvider).lists.first.name, 'By the sea');
@@ -132,6 +133,8 @@ void main() {
     await a.calm(1600);
     expect(a.c.read(libraryProvider).isStar('شيرين'), isTrue);
     expect(find.text('مختارة ليك'), findsOneWidget);
+    // None of them could be found, and they're better than an empty page.
+    expect(a.c.read(adviceProvider).value!.forYou.length, greaterThan(3));
     await a.close();
   });
 
