@@ -176,6 +176,20 @@ void main() {
     expect((now().song!.title, now().how), ('Song mine', How.file));
   });
 
+  test('when none of what goes with it can be had, it is what is on the phone', () async {
+    open(World(net: like(['100', '101', '102'])));
+    c.read(libraryProvider.notifier).put(c.read(libraryProvider.notifier).remember(song('mine', file: true)));
+    await p().play([free[0]]);
+    await p().next();
+    expect((now().song!.title, now().stage), ('Song mine', Stage.ready));
+  });
+
+  test('next with nothing to go on to leaves the song playing', () async {
+    await p().play([free[0]]);
+    await p().next();
+    expect((now().song!.title, now().on, w.sound.on), (free[0].title, true, true));
+  });
+
   test('a file on the phone comes before a video of the same song', () async {
     c.read(libraryProvider.notifier).put(c.read(libraryProvider.notifier).remember(Song(id: 'file:1', title: 'Song v', artist: 'Singer v', seconds: 201, sources: const [Source(From.file, 'content://1', url: 'content://1', full: true)])));
     await p().play([song('v', video: 'videovideo1')], at: 0);

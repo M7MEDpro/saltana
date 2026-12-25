@@ -284,6 +284,8 @@ class Player extends Notifier<Playing> {
     } else if (state.again == Again.all || tapped && state.queue.length > 1) {
       state = state.copy(at: 0);
     } else {
+      // Nothing to go on to is no reason to stop what's playing.
+      if (tapped && state.on) return;
       return _rest();
     }
     await _start(tapped: tapped, any: tapped);
@@ -581,6 +583,9 @@ class Player extends Notifier<Playing> {
     final wanted = spread([for (final s in gather(const [], near)) if (fresh(s)) lib.known(s)], most: 3), ready = <Song>[];
     var got = 0;
     for (var i = 0; i < min(wanted.length, 48) && got < 10; i += 4) {
+      // A dozen in a row that can't be had: somebody's waiting, so it's what's
+      // sure to play.
+      if (i == 12 && got == 0 && ready.isEmpty && await _sure(last)) return false;
       final four = wanted.skip(i).take(4).toList();
       final ways = await Future.wait([for (final s in four) _way(s).then((w) => w, onError: (_) => null)]);
       if (!ref.mounted) return false;
@@ -603,8 +608,32 @@ class Player extends Notifier<Playing> {
       told.complete();
     }
     // A singer nobody is like, or a phone with one singer's songs on it.
-    if (got == 0 && ready.isNotEmpty) _keep(state.copy(queue: [...state.queue, ...ready], before: () => state.before == null ? null : [...state.before!, ...ready]));
+    if (got == 0 && ready.isNotEmpty) {
+      _keep(state.copy(queue: [...state.queue, ...ready], before: () => state.before == null ? null : [...state.before!, ...ready]));
+    } else if (got == 0) {
+      await _sure(last);
+    }
     return false;
+  }
+
+  /// When none of what goes with [last] can be had: what's on the phone, and
+  /// more by the same singer from whoever gives it away. True when there's any.
+  Future<bool> _sure(Song last) async {
+    final more = await ref.read(placesProvider).audius(last.artist).then((l) => l, onError: (_) => const <Song>[]);
+    if (!ref.mounted || state.queue.isEmpty || state.queue.last != last || state.again != Again.no) return false;
+    final lib = ref.read(libraryProvider), lately = lib.recent.take(5).toSet();
+    final all = [
+      for (final s in gather(const [], [
+        ...[for (final s in lib.songs.values) if (lib.offline(s)) s]..shuffle(),
+        ...more.where((s) => sameArtist(s.artist, last.artist)),
+      ]))
+        if (!state.queue.any((q) => q.id == s.id || sameSong(q, s)) && _held(lib.known(s)) != null) lib.known(s),
+    ];
+    // What was only just heard comes last.
+    final out = [...all.where((s) => !lately.contains(lib.idOf(s))), ...all.where((s) => lately.contains(lib.idOf(s)))].take(10).toList();
+    if (out.isEmpty) return false;
+    _keep(state.copy(queue: [...state.queue, ...out], before: () => state.before == null ? null : [...state.before!, ...out]));
+    return true;
   }
 
   Future<void> _use(Voice v, How how, {bool on = true}) async {
