@@ -127,6 +127,7 @@ final singersProvider = Provider<Singers>((_) => Singers(() => rootBundle.load('
 
 /// One built into the app, if whoever builds it has one.
 const _built = String.fromEnvironment('VIDEO_KEY');
+
 /// Told of a song on the screen, before anybody taps it for nothing.
 final hasProvider = FutureProvider.autoDispose.family<bool, Song>((ref, s) async {
   final p = ref.read(playerProvider.notifier);

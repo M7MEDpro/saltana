@@ -53,7 +53,9 @@ class MainActivity : AudioServiceActivity() {
         fun tell(on: Boolean) = main.post { phone.invokeMethod("net", on) }
         watch = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) { tell(true) }
-            override fun onLost(network: Network) { tell(net.activeNetwork != null) }
+            // Moving to another net says onAvailable, so this is none at all.
+            // Asked at this moment, the phone still names the one just lost.
+            override fun onLost(network: Network) { tell(false) }
         }.also(net::registerDefaultNetworkCallback)
         phone.setMethodCallHandler { call, result ->
             when (call.method) {

@@ -10,6 +10,7 @@ import 'package:saltana/core/art.dart';
 import 'package:saltana/data/downloads.dart';
 import 'package:saltana/data/library.dart';
 import 'package:saltana/data/lyrics.dart';
+import 'package:saltana/data/net.dart';
 import 'package:saltana/data/places.dart';
 import 'package:saltana/data/settings.dart';
 import 'package:saltana/data/song.dart';
@@ -47,23 +48,26 @@ Song s(String k, {bool free = false, String? video}) {
 }
 
 class Told extends Places {
-  Told(super.net);
+  Told(super.net, [this.down = _up]);
+  final bool Function() down;
+  static bool _up() => false;
+  static const _lost = NetTrouble(Trouble.offline, 'x');
   @override
-  Future<List<Song>> deezer(String q, {int limit = 40}) async => ['yunes', 'fairuz', 'wust', 'bakht', 'hamaki', 'massar', 'nesena'].map((k) => s(k, free: k == 'wust').copy(artist: k == 'fairuz' ? 'فيروز' : 'محمد منير')).toList();
+  Future<List<Song>> deezer(String q, {int limit = 40}) async => down() ? throw _lost : ['yunes', 'fairuz', 'wust', 'bakht', 'hamaki', 'massar', 'nesena'].map((k) => s(k, free: k == 'wust').copy(artist: k == 'fairuz' ? 'فيروز' : 'محمد منير')).toList();
   @override
-  Future<List<Song>> itunes(String q) async => [];
+  Future<List<Song>> itunes(String q) async => down() ? throw _lost : [];
   @override
-  Future<List<Song>> audius(String q) async => [];
+  Future<List<Song>> audius(String q) async => down() ? throw _lost : [];
   @override
-  Future<List<Song>> jamendo(String q) async => ['daft', 'weeknd', 'hello'].map((k) => s(k, free: true)).toList();
+  Future<List<Song>> jamendo(String q) async => down() ? throw _lost : ['daft', 'weeknd', 'hello'].map((k) => s(k, free: true)).toList();
   @override
   Future<List<Album>> archive(String q) async => [];
   @override
-  Future<List<Artist>> artists(String q) async => const [Artist('1', 'محمد منير', 'yunes', fans: 9)];
+  Future<List<Artist>> artists(String q) async => down() ? throw _lost : const [Artist('1', 'محمد منير', 'yunes', fans: 9)];
   @override
-  Future<List<Album>> albums(String q) async => const [Album('deezer:1', 'إمبارح كان عمري عشرين', 'محمد منير', 'wust', year: '2005'), Album('deezer:2', 'طعم البيوت', 'محمد منير', 'massar', year: '2008'), Album('deezer:3', 'يا أهل العرب والطرب', 'محمد منير', 'fairuz', year: '2012')];
+  Future<List<Album>> albums(String q) async => down() ? throw _lost : const [Album('deezer:1', 'إمبارح كان عمري عشرين', 'محمد منير', 'wust', year: '2005'), Album('deezer:2', 'طعم البيوت', 'محمد منير', 'massar', year: '2008'), Album('deezer:3', 'يا أهل العرب والطرب', 'محمد منير', 'fairuz', year: '2012')];
   @override
-  Future<List<Listing>> lists(String q, {int limit = 50}) async => [
+  Future<List<Listing>> lists(String q, {int limit = 50}) async => down() ? throw _lost : [
     for (final (i, k) in ['wust', 'massar', 'fairuz', 'yunes', 'hamaki'].indexed) Listing('$i', i == 0 ? q : (made ? ['', 'Slow evenings', 'Harbour songs', 'صباح', 'Long drive'] : ['', 'روقان بالليل', 'أغاني الصبح', 'مشوار طويل', 'قعدة صحاب'])[i], k, 40 + i * 17),
   ];
   @override
@@ -127,7 +131,7 @@ class Studio {
   final _key = GlobalKey();
   late final c = ProviderContainer(overrides: [
     ...world.overrides,
-    placesProvider.overrideWith((ref) => Told(ref.watch(netProvider))),
+    placesProvider.overrideWith((ref) => Told(ref.watch(netProvider), () => world.net.down)),
     lyricsProvider.overrideWith((ref, id) async => words),
   ]);
 

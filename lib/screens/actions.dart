@@ -40,13 +40,14 @@ class Turn<T> extends PageRouteBuilder<T> {
 /// Plays straight away. If only a piece of a song is to be had, it's the piece
 /// that plays, and the player offers the rest.
 Future<void> playAll(WidgetRef ref, List<Song> songs, {int? at, String? name, bool shuffle = false, List<Song> or = const []}) async {
-  final box = boxOf(ref), player = box.read(playerProvider.notifier), w = ref.context.w;
+  final box = boxOf(ref), player = box.read(playerProvider.notifier), w = ref.context.w, before = box.read(playerProvider).song;
   if (await player.play(songs, at: at, name: name, shuffle: shuffle) != Stage.pick) return;
   // A tap is always answered with music.
   final missed = box.read(playerProvider).song;
   // Whoever tapped one of a singer's songs would sooner have another of them
   // than somebody else's.
-  final same = [for (final s in or) if (s != missed && missed != null && sameArtist(s.artist, missed.artist)) s];
+  final i = missed == null ? 0 : or.indexOf(missed) + 1;
+  final same = [for (final s in [...or.skip(i), ...or.take(i)]) if (s != missed && s != before && missed != null && sameArtist(s.artist, missed.artist)) s];
   if (same.isEmpty || await player.play([...same.take(24)]) != Stage.ready) await player.next();
   final now = box.read(playerProvider);
   if (now.stage == Stage.ready && now.song != missed) box.read(noteProvider.notifier).say(w.wentOn);

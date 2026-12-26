@@ -94,7 +94,28 @@ void main() {
     await t.tap(find.text('ما بلاش').last);
     await a.calm();
     final now = a.c.read(playerProvider);
-    expect((now.stage, now.song!.title, now.song!.artist), (Stage.ready, 'أنتيكا', 'محمد منير'));
+    expect((now.stage, now.song!.title, now.song!.artist), (Stage.ready, 'نسينا', 'محمد منير'));
+    // Never the one that was already on, from the top.
+    await t.tap(find.text('ما بلاش').last);
+    await a.calm();
+    final then = a.c.read(playerProvider);
+    expect((then.stage, then.song!.title == 'نسينا', then.song!.title == 'ما بلاش'), (Stage.ready, false, false));
+    await a.close();
+  });
+
+  testWidgets('a search made with no net is made again by itself once there is one', (t) async {
+    final a = await open(t);
+    a.world.net.down = true;
+    a.world.phone.net!(false);
+    a.c.read(askProvider.notifier).ask();
+    await a.calm();
+    await t.enterText(find.byType(EditableText), 'أنتيكا');
+    await a.calm(1600);
+    expect((find.text('مفيش نت').evaluate().length, find.byType(SongRow).evaluate().length), (1, 0));
+    a.world.net.down = false;
+    a.world.phone.net!(true);
+    await a.calm(1600);
+    expect((find.text('مفيش نت').evaluate().length, find.byType(SongRow).evaluate().isEmpty), (0, false));
     await a.close();
   });
 
