@@ -107,18 +107,18 @@ class VideoPlace {
   /// record itself, where a singer's own channel may only have it from a
   /// concert, and nobody has to be asked.
   Future<String?> _byLabel(Song s, Set<String> not) async => _named(s, not, [
-    for (final (v, names) in (await _labels(s)).videos)
+    for (final (v, names) in (await _labels()).videos)
       for (final n in names) (v, n),
   ]);
 
-  /// The same from what the labels have put up since.
-  Future<String?> _byLabelNow(Song s, Set<String> not) async => _named(s, not, [
-    for (final l in await Future.wait([for (final c in (await _labels(s)).channels) clips(c)]))
+  /// The same from what the labels have put up since, for a song that's likely
+  /// to be with one of them.
+  Future<String?> _byLabelNow(Song s, Set<String> not) async => ![s.title, s.artist, ...s.also].any(isArabic) ? null : _named(s, not, [
+    for (final l in await Future.wait([for (final c in (await _labels()).channels) clips(c)]))
       for (final c in l) (c.id, c.title),
   ]);
 
-  Future<Known> _labels(Song s) async =>
-      singers == null || ![s.title, s.artist, ...s.also].any(isArabic) ? Singers.none : await singers!.of('labels');
+  Future<Known> _labels() async => await singers?.of('labels') ?? Singers.none;
 
   /// Nothing says whose song it is but the title, so it has to name them.
   String? _named(Song s, Set<String> not, List<(String, String)> all) {

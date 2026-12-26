@@ -37,7 +37,7 @@ The songs, singers, words and covers in the pictures and the film are invented, 
 
 It doesn't save anything from YouTube or Spotify, and it doesn't play YouTube with the screen off: neither service allows it. The cover is what you look at. YouTube's player stays in sight next to it, at the smallest size YouTube allows, with nothing over it.
 
-Not every song's full version is found by itself. In a check on 59 songs, 26 were: 14 of 19 well-known ones, and 12 of the 40 most played in Egypt that day. A free YouTube key, added in the settings, lets it search for the rest.
+Not every song's full version is found by itself. In a check on 59 songs, 33 were: 17 of 19 well-known ones, and 16 of the 40 most played in Egypt that day. The great old names, like Umm Kulthum and Abdel Halim Hafez, are mostly missing. A song that isn't found looks faded in the search, and tapping it plays another one by the same singer when there is one. A free YouTube key, added in the settings, lets it search for the rest.
 
 Playlists found by name come from Deezer's public ones. Spotify's open by their link. A public Spotify page lists at most 100 songs, and a YouTube playlist gives its latest 15 unless you add your own free YouTube key in the settings.
 
@@ -49,7 +49,7 @@ Playlists found by name come from Deezer's public ones. Spotify's open by their 
 | Free, full songs | Audius, Jamendo (through Openverse), Internet Archive netlabels |
 | Famous songs | YouTube's embedded player |
 | Lyrics | LRCLIB |
-| Singers' own channels | Wikidata, in a table that ships with the app |
+| Singers' and record labels' own channels | Wikidata and MusicBrainz, in a table that ships with the app |
 
 ## Run it
 

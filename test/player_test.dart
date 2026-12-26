@@ -85,6 +85,9 @@ void main() {
     expect(await p().play([old]), Stage.ready);
     expect(w.deck.what, 'therecord12');
     expect(await p().has(old), isTrue);
+    // Charts often have only the name in Latin letters.
+    expect(await p().has(Song(id: 'l', title: 'We Ghalawtak', artist: 'Amr Diab')), isTrue);
+    expect(await p().has(Song(id: 'm', title: 'We Ghalawtak', artist: 'Sia')), isFalse);
     expect(await p().has(Song(id: 'q', title: 'قمرين', artist: 'عمرو دياب')), isFalse);
   });
 
