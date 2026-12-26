@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -77,6 +78,44 @@ void main() {
     open(World(dir: w.dir));
     expect(now().liked, ['deezer:a']);
     expect(w.store.file('library.json.bad').existsSync(), isTrue);
+  });
+
+  test('one song that cannot be read costs that song, not the library', () {
+    lib().like(song('a'));
+    lib().make('سهرة', songs: [song('a'), song('b')]);
+    lib().star(const Artist('7', 'محمد منير', 'p'));
+    lib().heard(song('a'), through: true);
+    w.store.flush();
+    final f = w.store.file('library.json'), j = jsonDecode(f.readAsStringSync()) as Map;
+    (j['songs'] as List)
+      ..add({'id': 'x', 'title': 7})
+      ..add({'id': 'y', 'title': 't', 'artist': 'a', 'sources': [{'from': 'nowhere', 'id': '1'}]});
+    (j['stars'] as List).add('?');
+    j['shift'] = 'what';
+    (j['counts'] as Map)['deezer:b'] = [1];
+    final was = jsonEncode(j);
+    f.writeAsStringSync(was);
+    open(World(dir: w.dir));
+    expect(now().songs.keys, unorderedEquals(['deezer:a', 'deezer:b']));
+    expect(now().liked, ['deezer:a']);
+    expect((now().stars.single.id, now().lists.single.name), ('7', 'سهرة'));
+    expect(now().lists.single.songs, ['deezer:a', 'deezer:b']);
+    expect(now().counts.keys, ['deezer:a']);
+    // What it was is kept to one side before anything's written over it.
+    lib().like(song('c'));
+    w.store.flush();
+    expect(w.store.file('library.json.bad').readAsStringSync(), was);
+  });
+
+  test('back from a backup, songs whose files did not come are not said to be here', () {
+    for (final k in ['a', 'b']) {
+      lib().like(song(k));
+      lib().keep('deezer:$k', Kept('$k.mp3', 9));
+    }
+    w.store.file('songs/a.mp3').writeAsStringSync('a');
+    w.store.flush();
+    open(World(dir: w.dir));
+    expect((now().offline(song('a')), now().offline(song('b')), now().liked.length), (true, false, 2));
   });
 
   test('taking a playlist away can be undone', () {

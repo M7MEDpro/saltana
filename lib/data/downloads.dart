@@ -48,7 +48,13 @@ Future<Lyrics?> fetchLyrics(Store store, Net net, Song s) async {
     }
   }
   final l = await LyricsPlace(net).find(s);
-  if (l != null) f.writeAsStringSync(l.write());
+  if (l != null) {
+    try {
+      f.writeAsStringSync(l.write());
+    } on FileSystemException {
+      // No room to keep them. They can still be read.
+    }
+  }
   return l;
 }
 
@@ -92,7 +98,7 @@ class Downloads extends Notifier<Map<String, Getting>> {
       }
     });
     final j = _store.read('downloads');
-    final songs = [for (final s in j is List ? j : const []) if (s is Map) Song.of(s)];
+    final songs = readable(j, (s) => Song.of(s as Map));
     if (songs.isNotEmpty) {
       Future.microtask(() {
         // Nothing else holds on to a song that's still on its way.

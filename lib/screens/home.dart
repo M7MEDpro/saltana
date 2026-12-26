@@ -17,8 +17,11 @@ import '../data/advice.dart';
 import '../data/downloads.dart';
 import '../data/library.dart';
 import '../data/match.dart';
+import '../data/newer.dart';
 import '../data/song.dart';
+import '../data/store.dart';
 import '../player/player.dart';
+import '../version.dart' as at;
 import 'actions.dart';
 import 'bring.dart';
 import 'library.dart';
@@ -34,7 +37,7 @@ final chartProvider = StreamProvider<List<Song>>((ref) async* {
   final store = ref.read(storeProvider), was = store.read('chart'), place = ref.read(countryProvider);
   var old = const <Song>[];
   if (was is Map && was['place'] == place) {
-    old = [for (final s in was['songs'] as List) Song.of(s as Map)];
+    old = readable(was['songs'], (s) => Song.of(s as Map));
     if (old.isNotEmpty) yield old;
   }
   try {
@@ -218,6 +221,21 @@ class _HomeState extends ConsumerState<Home> {
                 ),
               ),
             ),
+            if (ref.watch(newerProvider).value case final v?)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 18),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(color: s.raised, borderRadius: BorderRadius.circular(12)),
+                    child: PlainRow(
+                      title: w.newer(v),
+                      sub: w.newerSub,
+                      onTap: () => unawaited(ref.read(phoneProvider).open('${at.home}/releases/latest').catchError((_) {})),
+                      end: IconTap(Ic.x, label: w.hush, size: 20, color: s.soft, onTap: ref.read(newerProvider.notifier).hush),
+                    ),
+                  ),
+                ),
+              ),
             if (tiles.isEmpty)
               SliverToBoxAdapter(
                 child: Column(

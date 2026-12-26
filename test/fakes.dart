@@ -112,6 +112,7 @@ class FakeNet {
       if (!'${r.url}'.contains(e.key)) continue;
       final a = e.value;
       if (a is int) return http.Response('', a, request: r);
+      if (a is Uri) return http.Response('', 302, headers: {'location': '$a'}, request: r);
       if (a is List<int>) return http.Response.bytes(a, 200, headers: {'content-type': 'audio/mpeg'}, request: r);
       return http.Response.bytes(utf8.encode(a is String ? a : jsonEncode(a)), 200, headers: {'content-type': a is String ? 'text/html' : 'application/json'}, request: r);
     }

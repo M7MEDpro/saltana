@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only the library. The songs can be had again, and the settings hold the
+     listener's own key, which stays on their phone. -->
+<full-backup-content>
+    <include domain="file" path="saltana/library.json" />
+</full-backup-content>

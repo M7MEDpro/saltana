@@ -10,8 +10,10 @@ import '../core/skin.dart';
 import '../core/words.dart';
 import '../data/downloads.dart';
 import '../data/library.dart';
+import '../data/mishaps.dart';
 import '../data/settings.dart';
 import '../data/stash.dart';
+import '../version.dart';
 import 'actions.dart';
 import 'lyrics.dart' show Toggle;
 import 'shell.dart';
@@ -73,12 +75,15 @@ class SettingsPage extends ConsumerWidget {
             Heading(w.about),
             PlainRow(min: 54, title: w.advanced, onTap: () => ref.read(tabProvider.notifier).open(_Text(w.keyTitle, w.keyWhy, const _Key()))),
             PlainRow(min: 54, title: w.credits, onTap: () => ref.read(tabProvider.notifier).open(_Text(w.credits, w.aboutText))),
+            PlainRow(min: 54, title: w.privacy, onTap: () => ref.read(tabProvider.notifier).open(_Text(w.privacy, w.privacyText))),
             PlainRow(
               min: 54,
               title: w.licences,
               onTap: () => unawaited(rootKey.currentState?.push(MaterialPageRoute<void>(builder: (_) => const LicensePage(applicationName: 'سلطنة')))),
             ),
             PlainRow(min: 54, title: w.openSettings, onTap: () => unawaited(phone.settings())),
+            PlainRow(min: 54, title: w.report, sub: w.reportSub, onTap: () => unawaited(phone.share('$home/issues\n\n${Mishaps.report}'))),
+            PlainRow(min: 48, title: w.versionName, onTap: null, end: Padding(padding: const EdgeInsetsDirectional.only(end: 14), child: Text(version, style: tx(15.5, color: s.soft)))),
           ],
         ),
       ],

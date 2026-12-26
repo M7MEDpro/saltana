@@ -4,8 +4,13 @@ import 'package:saltana/core/bits.dart';
 import 'package:saltana/core/art.dart';
 import 'package:saltana/core/words.dart';
 import 'package:saltana/data/library.dart';
+import 'package:saltana/data/mishaps.dart';
+import 'package:saltana/data/net.dart';
+import 'package:saltana/data/newer.dart';
 import 'package:saltana/data/settings.dart';
 import 'package:saltana/data/song.dart';
+import 'package:saltana/main.dart';
+import 'package:saltana/version.dart';
 import 'package:saltana/player/deck.dart';
 import 'package:saltana/player/player.dart';
 import 'package:saltana/screens/bring.dart';
@@ -281,6 +286,48 @@ void main() {
     expect(a.c.read(libraryProvider).lists.first.name, 'رايق');
     expect(find.text('لسه مفيش أغاني'), findsOneWidget);
     await a.close();
+  });
+
+  testWidgets('a new version is told of once, and opens where it can be had', (t) async {
+    final a = Studio(t)..world.net.answers = {'/releases/latest': Uri.parse('https://x/releases/tag/v99.1.0')};
+    await a.open();
+    await t.tap(find.text('نسخة 99.1.0 من سلطنة نزلت'));
+    await a.calm();
+    expect(a.world.phone.log.single, endsWith('/releases/latest'));
+    await t.tap(find.bySemanticsLabel('مش دلوقتي'));
+    await a.calm();
+    expect(find.textContaining('99.1.0'), findsNothing);
+    a.c.invalidate(newerProvider);
+    await a.calm();
+    expect(find.textContaining('99.1.0'), findsNothing);
+    // Asked once a day, however often the app's opened.
+    expect(a.world.net.asked.where((u) => u.contains('releases')).length, 1);
+    await a.close();
+  });
+
+  testWidgets('settings say which version this is, and hand over what went wrong', (t) async {
+    final a = await open(t, size: const Size(390, 2400));
+    Mishaps.open(a.world.store);
+    Mishaps.note(StateError('odd thing at https://x.example/search?q=secret'));
+    Mishaps.note(const NetTrouble(Trouble.offline));
+    a.c.read(tabProvider.notifier).open(const SettingsPage());
+    await a.calm();
+    expect(find.text(version), findsOneWidget);
+    await t.tap(find.text('في مشكلة؟'));
+    final said = a.world.phone.log.single;
+    expect((said.contains('Saltana $version'), said.contains('odd thing'), said.contains('secret'), said.contains('NetTrouble')), (true, true, false, false));
+    await t.tap(find.text('الخصوصية'));
+    await a.calm();
+    expect(find.textContaining('مفيش حساب'), findsOneWidget);
+    await a.close();
+  });
+
+  testWidgets('when it cannot open it says so, and can be tried again', (t) async {
+    var n = 0;
+    await t.pumpWidget(Shut(again: () => n++));
+    await t.tap(find.byType(Btn));
+    await t.pump(const Duration(seconds: 1));
+    expect(n, 1);
   });
 
   testWidgets('a shared link opens itself', (t) async {

@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'match.dart';
+import 'mishaps.dart';
 import 'song.dart';
 import 'store.dart';
 
@@ -145,19 +146,23 @@ class Library {
     };
   }
 
-  factory Library.of(Map j) => Library(
-    songs: {for (final s in j['songs'] as List) (s as Map)['id'] as String: Song.of(s)},
-    liked: (j['liked'] as List).cast<String>(),
-    lists: [for (final l in j['lists'] as List) Playlist.of(l as Map)],
-    recent: (j['recent'] as List).cast<String>(),
-    kept: {for (final e in (j['kept'] as Map).entries) e.key as String: Kept.of(e.value as Map)},
-    shift: {...((j['shift'] as Map?) ?? const {}).cast<String, int>()},
-    counts: {
-      for (final e in ((j['counts'] as Map?) ?? const {}).entries)
-        if (e.value case [final int plays, final int skips, final int day]) e.key as String: (plays: plays, skips: skips, day: day),
-    },
-    stars: [for (final a in (j['stars'] as List?) ?? const []) Artist((a as Map)['id'] as String, a['name'] as String, a['art'] as String?)],
-  );
+  /// Takes what it can, and tells [bad] of whatever it can't.
+  factory Library.of(Map j, {void Function(Object)? bad}) {
+    List<T> all<T>(Object? l, T Function(dynamic) make) => readable(l, make, bad: bad);
+    Map<String, T> map<T>(Object? m, T Function(dynamic) make) => {
+      for (final (k, v) in all(m is Map ? [...m.entries] : null, (e) => ((e as MapEntry).key as String, make(e.value)))) k: v,
+    };
+    return Library(
+      songs: {for (final s in all(j['songs'], (s) => Song.of(s as Map))) s.id: s},
+      liked: all(j['liked'], (x) => x as String),
+      lists: all(j['lists'], (l) => Playlist.of(l as Map)),
+      recent: all(j['recent'], (x) => x as String),
+      kept: map(j['kept'], (k) => Kept.of(k as Map)),
+      shift: map(j['shift'], (n) => n as int),
+      counts: map(j['counts'], (n) => (plays: (n as List)[0] as int, skips: n[1] as int, day: n[2] as int)),
+      stars: all(j['stars'], (a) => Artist((a as Map)['id'] as String, a['name'] as String, a['art'] as String?)),
+    );
+  }
 }
 
 final libraryProvider = NotifierProvider<Librarian, Library>(Librarian.new);
@@ -169,12 +174,16 @@ class Librarian extends Notifier<Library> {
   Library build() {
     final j = _store.read('library');
     if (j is! Map) return Library();
-    try {
-      return Library.of(j);
-    } catch (e) {
-      debugPrint('library: $e');
-      return Library();
+    Object? bad;
+    final l = Library.of(j, bad: (e) => bad = e);
+    if (bad != null) {
+      _store.aside('library');
+      Mishaps.note(bad!);
     }
+    // On a new phone the library comes back from its backup and the songs
+    // themselves don't.
+    final here = {for (final e in l.kept.entries) if (_store.file('songs/${e.value.file}').existsSync()) e.key: e.value};
+    return here.length == l.kept.length ? l : l.copy(kept: here);
   }
 
   void _set(Library l) {

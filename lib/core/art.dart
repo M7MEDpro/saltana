@@ -5,7 +5,9 @@ import 'dart:ui' as ui;
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' as http;
 
 import '../data/downloads.dart';
 import '../data/library.dart';
@@ -14,7 +16,31 @@ import 'icons.dart';
 import 'skin.dart';
 
 /// Turns a cover's address into a picture. Swapped out where there's no net.
-ImageProvider Function(String url) pictures = CachedNetworkImageProvider.new;
+ImageProvider Function(String url) pictures = (url) => CachedNetworkImageProvider(url, cacheManager: _shelf);
+
+/// Ten covers are fetched at a time, so ten that never answer would hold up
+/// all the rest. After a while each gives its place to another.
+final _shelf = CacheManager(Config(DefaultCacheManager.key, maxNrOfCacheObjects: 600, fileService: HttpFileService(httpClient: Patient(http.Client()))));
+
+class Patient extends http.BaseClient {
+  Patient(this._to, {this.wait = const Duration(seconds: 12)});
+  final http.Client _to;
+  final Duration wait;
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest r) async {
+    final a = await _to.send(r).timeout(wait);
+    return http.StreamedResponse(
+      a.stream.timeout(wait),
+      a.statusCode,
+      contentLength: a.contentLength,
+      request: a.request,
+      headers: a.headers,
+      isRedirect: a.isRedirect,
+      persistentConnection: a.persistentConnection,
+      reasonPhrase: a.reasonPhrase,
+    );
+  }
+}
 
 final _phoneArt = <String, Future<Uint8List?>>{};
 
@@ -96,24 +122,95 @@ class Pic extends StatelessWidget {
           dimension: size,
           child: image == null
               ? blank
-              : Image(
+              : _Again(
                   image: fine ? image! : ResizeImage(image!, width: px, policy: ResizeImagePolicy.fit),
-                  fit: BoxFit.cover,
-                  gaplessPlayback: true,
-                  filterQuality: FilterQuality.medium,
-                  errorBuilder: (_, _, _) => under,
-                  frameBuilder: (_, child, frame, now) => now
-                      ? child
-                      : Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            under,
-                            AnimatedOpacity(opacity: frame == null ? 0 : 1, duration: const Duration(milliseconds: 220), child: child),
-                          ],
-                        ),
+                  under: under,
+                  // What's on the phone won't be any different the next time.
+                  far: image is! FileImage && image is! PhoneArt,
                 ),
         ),
       ),
+    );
+  }
+}
+
+/// A picture that's asked for again when it doesn't come: a few times by
+/// itself, and once more when the net is back.
+class _Again extends ConsumerStatefulWidget {
+  const _Again({required this.image, required this.under, required this.far});
+  final ImageProvider image;
+  final Widget under;
+  final bool far;
+  @override
+  ConsumerState<_Again> createState() => _AgainState();
+}
+
+class _AgainState extends ConsumerState<_Again> {
+  static const _waits = [3, 10, 30];
+  int _round = 0, _tries = 0;
+  bool _lost = false;
+  Timer? _next;
+
+  @override
+  void didUpdateWidget(_Again old) {
+    super.didUpdateWidget(old);
+    if (old.image == widget.image) return;
+    _next?.cancel();
+    _next = null;
+    _lost = false;
+    _tries = 0;
+  }
+
+  @override
+  void dispose() {
+    _next?.cancel();
+    super.dispose();
+  }
+
+  void _missed() {
+    if (_lost || !widget.far) return;
+    _lost = true;
+    // The failure is remembered in place of the picture until it's let go of.
+    unawaited(widget.image.evict());
+    if (_tries < _waits.length) _next = Timer(Duration(seconds: _waits[_tries++]), _ask);
+  }
+
+  void _ask() {
+    _next?.cancel();
+    _next = null;
+    if (!mounted) return;
+    setState(() {
+      _lost = false;
+      _round++;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen(onlineProvider, (_, on) {
+      if (!on || !_lost) return;
+      _tries = 0;
+      _ask();
+    });
+    return Image(
+      key: ValueKey(_round),
+      image: widget.image,
+      fit: BoxFit.cover,
+      gaplessPlayback: true,
+      filterQuality: FilterQuality.medium,
+      errorBuilder: (_, _, _) {
+        _missed();
+        return widget.under;
+      },
+      frameBuilder: (_, child, frame, now) => now
+          ? child
+          : Stack(
+              fit: StackFit.expand,
+              children: [
+                widget.under,
+                AnimatedOpacity(opacity: frame == null ? 0 : 1, duration: const Duration(milliseconds: 220), child: child),
+              ],
+            ),
     );
   }
 }
@@ -173,6 +270,7 @@ Future<Juice> juiceOf(ImageProvider image) async {
     i.dispose();
   }, onError: (e, _) {
     if (!done.isCompleted) done.completeError(e);
+    unawaited(small.evict());
     stream.removeListener(l);
   });
   stream.addListener(l);

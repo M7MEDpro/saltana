@@ -31,6 +31,8 @@ The songs, singers, words and covers in the pictures and the film are invented, 
 - **Offline.** Songs whose artists allow it can be saved, and so can everything already on the phone. A whole list saves with one tap. The app also fills a room of its own on Wi-Fi, 250 MB unless you pick another size: the songs you play most that may be saved, then more by the same singers, looked at again every three days when the app is opened.
 - **Lyrics** that follow the song, and jump to any line you tap.
 - **Any link.** Paste or share a public song, album, singer or playlist from Spotify, Apple Music, YouTube or Deezer, or a song from SoundCloud or Genius.
+- **Your library is looked after.** Every change is written so that a flat battery can't leave half of it, and the phone's own backup carries it to a new phone.
+- **Tells you of a new version**, on the home page, once a day at most.
 - Sleep timer, queue, light and dark, and controls on the lock screen.
 
 ## What it doesn't do
@@ -50,6 +52,10 @@ Playlists found by name come from Deezer's public ones. Spotify's open by their 
 | Famous songs | YouTube's embedded player |
 | Lyrics | LRCLIB |
 | Singers' and record labels' own channels | Wikidata and MusicBrainz, in a table that ships with the app |
+
+## Privacy
+
+No account and no server of its own. What the app keeps, and who it asks for what, is in [PRIVACY.md](PRIVACY.md). The same is in the app's settings.
 
 ## Run it
 
@@ -74,5 +80,7 @@ flutter test --dart-define=MADE=true film/footage_test.dart   # the shots in the
 - `lib/screens` – what you see
 
 Fonts: IBM Plex Sans, IBM Plex Sans Arabic and Marhey, under the SIL Open Font License.
+
+The checks run on every push. To build one that can be installed: `flutter build apk --release --target-platform android-arm,android-arm64`. It's signed with the key in `android/key.properties` if there is one, and with the debug key if not.
 
 Tried on an Android emulator. The iOS folder is there, but it hasn't been run on an iPhone.

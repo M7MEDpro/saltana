@@ -34,6 +34,16 @@ class Store {
     return null;
   }
 
+  /// Puts a copy of what's there to one side, for when not all of it could be
+  /// read and what's written next won't have the rest.
+  void aside(String name) {
+    try {
+      file('$name.json').copySync(file('$name.json.bad').path);
+    } on FileSystemException {
+      // Nothing more to be done about it.
+    }
+  }
+
   /// [make] is called when it's time to write, so a run of changes costs one.
   void write(String name, Object? Function() make) {
     _due[name] = make;
@@ -57,6 +67,19 @@ class Store {
       }
     }
   }
+}
+
+/// What can be read of a list. One bad line costs that line, not the rest.
+List<T> readable<T>(Object? all, T Function(dynamic) make, {void Function(Object)? bad}) {
+  final out = <T>[];
+  for (final x in all is List ? all : const []) {
+    try {
+      out.add(make(x));
+    } catch (e) {
+      bad?.call(e);
+    }
+  }
+  return out;
 }
 
 /// A short name for a file that's always the same for the same thing.

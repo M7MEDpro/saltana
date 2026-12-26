@@ -246,6 +246,25 @@ class Words {
   String get keyHow => _('إزاي تجيبه', 'How to get one');
   String get keyBad => _('ده مش شكل المفتاح.', 'That doesn’t look like a key.');
   String get keySaved => _('اتحفظ المفتاح', 'Key saved');
+  String get shutTitle => _('سلطنة مش راضية تفتح', 'Saltana didn’t open');
+  String get shutSub => _('جرّب تاني. لو فضلت كده، فضّي شوية مساحة على الموبايل وافتحها من جديد.', 'Try again. If it still won’t, free some space on the phone and open it again.');
+  String newer(String v) => _('نسخة $v من سلطنة نزلت', 'Saltana $v is out');
+  String get newerSub => _('نزّلها، ومكتبتك هتفضل زي ما هي', 'Download it. Your library stays as it is');
+  String get hush => _('مش دلوقتي', 'Not now');
+  String get versionName => _('النسخة', 'Version');
+  String get report => _('في مشكلة؟', 'Something wrong?');
+  String get reportSub => _('ابعت تفاصيلها للي عمل سلطنة', 'Send the details to whoever makes Saltana');
+  String get privacy => _('الخصوصية', 'Privacy');
+  String get privacyText => _(
+    'مفيش حساب ولا إعلانات من عندنا، ومحدش بيتابعك. اللي بتسمعه وبتحبه وقوايمك محفوظين على موبايلك.\n\n'
+        'لو النسخ الاحتياطي شغال على موبايلك، نسخة من مكتبتك بتتحفظ في حسابك إنت، عشان ترجعلك على موبايل جديد. ملفات الأغاني نفسها ومفتاح البحث مش بيتحفظوا فيها.\n\n'
+        'عشان نلاقي الأغاني، الكلام اللي بتدوّر عليه واسم الأغنية بيروحوا للمواقع اللي في «الأغاني والكلمات منين». الأغاني اللي بتشتغل من YouTube بتشتغل بشروطه هو، وGoogle بتعرف إيه اللي اشتغل. ومرة في اليوم بنشوف لو في نسخة جديدة.\n\n'
+        'لو مسحت سلطنة، كل اللي على الموبايل منها بيتمسح. النسخة الاحتياطية بتمسحها من إعدادات حسابك.',
+    'No account, no ads of ours, and nobody follows what you do. What you play and like, and your playlists, are kept on your phone.\n\n'
+        'If your phone’s own backup is on, a copy of your library is saved in your own account, so it comes back on a new phone. The songs themselves and your search key aren’t in it.\n\n'
+        'To find songs, what you search for and the names of songs go to the places listed under “Where songs and lyrics come from”. Songs from YouTube play under YouTube’s terms, and Google knows what was played. Once a day the app looks for a new version.\n\n'
+        'Remove Saltana and everything it kept on the phone goes too. The backup is deleted from your account’s own settings.',
+  );
   String get licences => _('رخص البرامج المستخدمة', 'Software licences');
   String get about => _('عن سلطنة', 'About Saltana');
   String get aboutText => _(

@@ -3,6 +3,8 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import '../version.dart';
+
 /// What went wrong, in terms a screen can say something useful about.
 enum Trouble { offline, busy, gone, odd }
 
@@ -19,7 +21,7 @@ class Net {
   final http.Client client;
   final DateTime Function() _now;
 
-  static const agent = 'Mozilla/5.0 (Linux; Android 14; Mobile) Saltana/0.1';
+  static const agent = 'Mozilla/5.0 (Linux; Android 14; Mobile) Saltana/$version';
   final _kept = <String, (DateTime, Object?)>{};
   final _going = <String, Future<Object?>>{};
 
@@ -59,6 +61,20 @@ class Net {
   Future<String> text(Uri u, {Map<String, String> headers = const {}, Duration wait = const Duration(seconds: 15)}) async =>
       utf8.decode((await get(u, headers: headers, wait: wait)).bodyBytes, allowMalformed: true);
 
+  void _keep(String key, Object? what) {
+    _kept[key] = (DateTime.now(), what);
+    if (_kept.length > 120) _kept.remove(_kept.keys.first);
+  }
+
+  /// Where [u] sends whoever asks for it, without going there.
+  Future<String?> sends(Uri u) async {
+    final r = await client.send(http.Request('GET', u)
+      ..followRedirects = false
+      ..headers['User-Agent'] = agent).timeout(const Duration(seconds: 12));
+    unawaited(r.stream.drain<void>().catchError((_) {}));
+    return r.headers['location'];
+  }
+
   /// A page of text, remembered the same way.
   Future<String> kept(String url, {Duration fresh = const Duration(hours: 1)}) {
     final had = _kept[url];
@@ -66,7 +82,7 @@ class Net {
     return (_going[url] ??= () async {
       try {
         final t = await text(Uri.parse(url), wait: const Duration(seconds: 8));
-        _kept[url] = (DateTime.now(), t);
+        _keep(url, t);
         return t;
       } finally {
         unawaited(_going.remove(url));
@@ -105,8 +121,7 @@ class Net {
           }
           throw NetTrouble((j['error'] as Map)['code'] == 4 ? Trouble.busy : Trouble.gone, '${u.host} ${j['error']}');
         }
-        _kept[key] = (DateTime.now(), j);
-        if (_kept.length > 120) _kept.remove(_kept.keys.first);
+        _keep(key, j);
         return j;
       } finally {
         unawaited(_going.remove(key));
