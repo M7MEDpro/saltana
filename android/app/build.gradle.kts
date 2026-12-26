@@ -30,6 +30,15 @@ android {
         versionName = flutter.versionName
     }
 
+    // Some plugins bring their own code for every processor. A phone that finds
+    // a folder for its processor looks nowhere else, so one without the app
+    // itself in it would only make it crash.
+    val aimed = (findProperty("target-platform") as String?)?.split(",")
+    if (aimed != null) {
+        val folders = mapOf("android-arm" to "armeabi-v7a", "android-arm64" to "arm64-v8a", "android-x64" to "x86_64")
+        packaging.jniLibs.excludes += (folders.filterKeys { it !in aimed }.values + "x86").map { "lib/$it/**" }
+    }
+
     signingConfigs {
         if (key.isNotEmpty()) create("release") {
             storeFile = file(key.getProperty("storeFile"))
