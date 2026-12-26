@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.MediaMetadataRetriever
 import android.net.ConnectivityManager
+import android.net.Network
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -24,6 +25,7 @@ class MainActivity : AudioServiceActivity() {
     private val main = Handler(Looper.getMainLooper())
     private var asking: MethodChannel.Result? = null
     private var sent: String? = null
+    private var watch: ConnectivityManager.NetworkCallback? = null
 
     private val listen: String
         get() = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
@@ -46,11 +48,19 @@ class MainActivity : AudioServiceActivity() {
 
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
-        MethodChannel(engine.dartExecutor.binaryMessenger, "saltana/phone").setMethodCallHandler { call, result ->
+        val phone = MethodChannel(engine.dartExecutor.binaryMessenger, "saltana/phone")
+        val net = getSystemService(ConnectivityManager::class.java)
+        fun tell(on: Boolean) = main.post { phone.invokeMethod("net", on) }
+        watch = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) { tell(true) }
+            override fun onLost(network: Network) { tell(net.activeNetwork != null) }
+        }.also(net::registerDefaultNetworkCallback)
+        phone.setMethodCallHandler { call, result ->
             when (call.method) {
+                "net" -> result.success(net.activeNetwork != null)
                 "songs" -> songs(result)
                 "art" -> off(result) { art(Uri.parse(call.arguments as String)) }
-                "metered" -> result.success(getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered)
+                "metered" -> result.success(net.isActiveNetworkMetered)
                 "shared" -> {
                     result.success(sent)
                     sent = null
@@ -133,6 +143,8 @@ class MainActivity : AudioServiceActivity() {
     }
 
     override fun onDestroy() {
+        watch?.let(getSystemService(ConnectivityManager::class.java)::unregisterNetworkCallback)
+        watch = null
         work.shutdown()
         super.onDestroy()
     }

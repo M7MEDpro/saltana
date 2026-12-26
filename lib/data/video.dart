@@ -28,9 +28,9 @@ class VideoPlace {
     if (last != null && DateTime.now().difference(last) < const Duration(minutes: 30)) return null;
     var sure = true;
     Object? down;
-    for (final way in [_byChannel, if (key != null) ...[_byUploads, _byKey]]) {
+    for (final way in [_byLabel, _byChannel, _byLabelNow, if (key != null) ...[_byUploads, _byKey]]) {
       try {
-        if (await way(s, not).timeout(const Duration(seconds: 6)) case final id?) return _found(id);
+        if (await way(s, not).timeout(const Duration(seconds: 9)) case final id?) return _found(id);
       } catch (e) {
         // Too slow, or in a shape nobody expected: no answer either way.
         sure = false;
@@ -63,7 +63,13 @@ class VideoPlace {
   Source _found(String id) => Source(From.youtube, id, matched: DateTime.now().millisecondsSinceEpoch ~/ 86400000);
 
   /// Everyone who sings on [s], under the numbers Deezer has for them.
-  Future<List<String>> _ids(String name) async {
+  Future<List<String>> _ids(String name) => _numbers[name] ??= _askIds(name)
+    ..catchError((Object _) {
+      _numbers.remove(name);
+      return const <String>[];
+    }).ignore();
+  final _numbers = <String, Future<List<String>>>{};
+  Future<List<String>> _askIds(String name) async {
     final j = await net.json(Uri.https('api.deezer.com', '/search/artist', {'q': name, 'limit': '8'}), headers: const {'Accept-Language': 'en'}) as Map;
     final hits = [
       for (final h in (j['data'] as List).cast<Map>())
@@ -72,7 +78,7 @@ class VideoPlace {
     return [for (final h in hits.take(2)) '${h['id']}'];
   }
 
-  Iterable<String> _who(Song s) => {...people(s.artist).take(3), for (final a in s.also) ...people(a.split('\t').last).take(1)}.take(4);
+  Iterable<String> _who(Song s) => {...people(s.artist).take(3), for (final a in s.also) ...people(a.split('\t').last).take(1)}.take(5);
 
   Future<String?> _byChannel(Song s, Set<String> not) async {
     final table = singers;
@@ -94,6 +100,33 @@ class VideoPlace {
       }
     }
     return null;
+  }
+
+  /// A singer's older songs are mostly their label's to put up. The Arab ones
+  /// are known, with what each is best known for. They come first: it's the
+  /// record itself, where a singer's own channel may only have it from a
+  /// concert, and nobody has to be asked.
+  Future<String?> _byLabel(Song s, Set<String> not) async => _named(s, not, [
+    for (final (v, names) in (await _labels(s)).videos)
+      for (final n in names) (v, n),
+  ]);
+
+  /// The same from what the labels have put up since.
+  Future<String?> _byLabelNow(Song s, Set<String> not) async => _named(s, not, [
+    for (final l in await Future.wait([for (final c in (await _labels(s)).channels) clips(c)]))
+      for (final c in l) (c.id, c.title),
+  ]);
+
+  Future<Known> _labels(Song s) async =>
+      singers == null || ![s.title, s.artist, ...s.also].any(isArabic) ? Singers.none : await singers!.of('labels');
+
+  /// Nothing says whose song it is but the title, so it has to name them.
+  String? _named(Song s, Set<String> not, List<(String, String)> all) {
+    final who = {for (final n in _who(s)) ...[plain(n), bones(n)]}.where((n) => n.length > 2).toSet();
+    return bestVideo(s, [
+      for (final (id, t) in all)
+        if (!not.contains(id) && (who.any(plain(t).contains) || who.any(bones(t).contains))) (id: id, title: t, channel: '', seconds: 0),
+    ]);
   }
 
   /// What a channel is best known for, and its latest.

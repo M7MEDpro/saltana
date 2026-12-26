@@ -16,6 +16,18 @@ import 'store.dart';
 
 final netProvider = Provider<Net>((_) => Net());
 final phoneProvider = Provider<Phone>((_) => const Phone());
+
+/// Whether the phone is on a net at all, so that nobody waits for what can't
+/// come.
+final onlineProvider = NotifierProvider<Online, bool>(Online.new);
+
+class Online extends Notifier<bool> {
+  @override
+  bool build() {
+    ref.read(phoneProvider).onNet((on) => ref.mounted ? state = on : null);
+    return true;
+  }
+}
 final countryProvider = Provider<String>((_) => PlatformDispatcher.instance.locale.countryCode ?? 'EG');
 final placesProvider = Provider<Places>((ref) => Places(ref.watch(netProvider), country: ref.watch(countryProvider)));
 

@@ -9,6 +9,7 @@ import '../core/motion.dart';
 import '../core/words.dart';
 import '../data/downloads.dart';
 import '../data/library.dart';
+import '../data/match.dart';
 import '../data/settings.dart';
 import '../data/song.dart';
 import '../data/store.dart';
@@ -38,24 +39,27 @@ class Turn<T> extends PageRouteBuilder<T> {
 
 /// Plays straight away. If only a piece of a song is to be had, it's the piece
 /// that plays, and the player offers the rest.
-Future<void> playAll(WidgetRef ref, List<Song> songs, {int? at, String? name, bool shuffle = false}) async {
+Future<void> playAll(WidgetRef ref, List<Song> songs, {int? at, String? name, bool shuffle = false, List<Song> or = const []}) async {
   final box = boxOf(ref), player = box.read(playerProvider.notifier), w = ref.context.w;
   if (await player.play(songs, at: at, name: name, shuffle: shuffle) != Stage.pick) return;
   // A tap is always answered with music.
   final missed = box.read(playerProvider).song;
-  await player.next();
+  // Whoever tapped one of a singer's songs would sooner have another of them
+  // than somebody else's.
+  final same = [for (final s in or) if (s != missed && missed != null && sameArtist(s.artist, missed.artist)) s];
+  if (same.isEmpty || await player.play([...same.take(24)]) != Stage.ready) await player.next();
   final now = box.read(playerProvider);
   if (now.stage == Stage.ready && now.song != missed) box.read(noteProvider.notifier).say(w.wentOn);
 }
 
 /// One song, and then others that go with it and with the listener's taste.
-Future<void> playRadio(WidgetRef ref, Song s) => playAll(ref, [s]);
+Future<void> playRadio(WidgetRef ref, Song s, {List<Song> or = const []}) => playAll(ref, [s], or: or);
 
 /// The same for one tapped among others that only happen to be next to it.
 /// Told not to go on by itself, or for one that's on the phone, it's the rest
 /// of [all] that follows.
 Future<void> playOne(WidgetRef ref, List<Song> all, int i, {String? name}) =>
-    ref.read(settingsProvider).goOn && !ref.read(libraryProvider).offline(all[i]) ? playRadio(ref, all[i]) : playAll(ref, all, at: i, name: name);
+    ref.read(settingsProvider).goOn && !ref.read(libraryProvider).offline(all[i]) ? playRadio(ref, all[i], or: all) : playAll(ref, all, at: i, name: name);
 
 /// For asking after a wait, when whatever was tapped may be gone.
 ProviderContainer boxOf(WidgetRef ref) => ProviderScope.containerOf(ref.context, listen: false);

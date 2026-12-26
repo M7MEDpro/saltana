@@ -22,6 +22,13 @@ class Phone {
 
   Future<Uint8List?> art(String uri) => _to.invokeMethod<Uint8List>('art', uri);
   Future<bool> metered() async => await _to.invokeMethod<bool>('metered') ?? false;
+
+  /// Whether there's a net to be on, told now and each time it changes.
+  void onNet(void Function(bool) tell) {
+    _to.setMethodCallHandler((c) async => c.method == 'net' ? tell(c.arguments as bool) : null);
+    _to.invokeMethod<bool>('net').then((on) => tell(on ?? true), onError: (_) {});
+  }
+
   Future<void> open(String url) => _to.invokeMethod('open', url);
   Future<void> share(String text) => _to.invokeMethod('share', text);
 

@@ -15,12 +15,28 @@ class NetTrouble implements Exception {
 }
 
 class Net {
-  Net([http.Client? client]) : client = client ?? http.Client();
+  Net([http.Client? client, this._now = DateTime.now]) : client = client ?? http.Client();
   final http.Client client;
+  final DateTime Function() _now;
 
   static const agent = 'Mozilla/5.0 (Linux; Android 14; Mobile) Saltana/0.1';
   final _kept = <String, (DateTime, Object?)>{};
   final _going = <String, Future<Object?>>{};
+
+  /// Deezer turns everybody away who asks more than fifty times in five
+  /// seconds, so past that we wait our turn rather than be told no.
+  static const _most = 45, _span = Duration(seconds: 5);
+  final _asked = <DateTime>[];
+  Future<void> _turn = Future.value();
+  Future<void> _wait(Uri u) => u.host != 'api.deezer.com' ? Future.value() : _turn = _turn.then((_) async {
+    var now = _now();
+    _asked.removeWhere((t) => now.difference(t) > _span);
+    if (_asked.length >= _most) {
+      await Future<void>.delayed(_span - now.difference(_asked[_asked.length - _most]));
+      now = _now();
+    }
+    _asked.add(now);
+  });
 
   Future<http.Response> get(Uri u, {Map<String, String> headers = const {}, Duration wait = const Duration(seconds: 12)}) async {
     final http.Response r;
@@ -71,15 +87,22 @@ class Net {
     if (had != null && DateTime.now().difference(had.$1) < fresh) return Future.value(had.$2);
     return _going[key] ??= () async {
       try {
-        final t = await text(u, headers: headers, wait: wait);
-        final Object? j;
-        try {
-          j = jsonDecode(t);
-        } on FormatException {
-          throw NetTrouble(Trouble.odd, u.host);
-        }
-        // Deezer says 200 and puts the refusal inside.
-        if (j is Map && j['error'] is Map && (j['error'] as Map).isNotEmpty) {
+        Object? j;
+        for (var again = false; ; again = true) {
+          await _wait(u);
+          final t = await text(u, headers: headers, wait: wait);
+          try {
+            j = jsonDecode(t);
+          } on FormatException {
+            throw NetTrouble(Trouble.odd, u.host);
+          }
+          // Deezer says 200 and puts the refusal inside.
+          if (j is! Map || j['error'] is! Map || (j['error'] as Map).isEmpty) break;
+          // Others behind the same address count too.
+          if ((j['error'] as Map)['code'] == 4 && !again) {
+            await Future<void>.delayed(const Duration(milliseconds: 1500));
+            continue;
+          }
           throw NetTrouble((j['error'] as Map)['code'] == 4 ? Trouble.busy : Trouble.gone, '${u.host} ${j['error']}');
         }
         _kept[key] = (DateTime.now(), j);

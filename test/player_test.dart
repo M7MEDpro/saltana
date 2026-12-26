@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:saltana/data/downloads.dart';
 import 'package:saltana/data/library.dart';
 import 'package:saltana/data/settings.dart';
 import 'package:saltana/data/song.dart';
@@ -76,6 +77,25 @@ void main() {
     expect(await p().play([song('x')]), Stage.ready);
     expect((now().video, w.deck.what), (true, 'thevideo123'));
     expect(c.read(libraryProvider).known(song('x')).at(From.youtube)!.matched, isNotNull);
+  });
+
+  test('finds an older song with the label, the record before a concert', () async {
+    final old = Song(id: 'o', title: 'وغلاوتك', artist: 'عمرو دياب');
+    open(World(net: known('concert1234', 'عمرو دياب - وغلاوتك - حفل القاهرة'), table: '7\tabc\t\nlabels\t\tnobodys1234Somebody Else - Song|therecord12Amr Diab - We Ghalawtak / عمرو دياب - و غلاوتك'));
+    expect(await p().play([old]), Stage.ready);
+    expect(w.deck.what, 'therecord12');
+    expect(await p().has(old), isTrue);
+    expect(await p().has(Song(id: 'q', title: 'قمرين', artist: 'عمرو دياب')), isFalse);
+  });
+
+  test('off the net it says so at once, and plays what is on the phone', () async {
+    c.read(onlineProvider);
+    w.phone.net!(false);
+    expect(await p().play([song('a', free: true)]), Stage.stuck);
+    expect((now().why, w.sound.what), (Why.offline, null));
+    expect(await p().play([song('f', file: true)]), Stage.ready);
+    w.phone.net!(true);
+    expect(await p().play([song('a', free: true)]), Stage.ready);
   });
 
   test('one that will not play gives way to the next by itself', () async {

@@ -12,6 +12,11 @@ Song? deezerSong(Map t, {String? otherArtist}) {
   final arabic = isArabic(title);
   final shown = other != null && isArabic(artist) != arabic && isArabic(other) == arabic ? other : artist;
   final preview = t['preview'] as String?;
+  // Whoever else sings on it may be the one it was put up by.
+  final besides = {
+    for (final c in t['contributors'] as List? ?? const [])
+      if (c case {'name': final String n} when !sameArtist(n, artist) && (other == null || !sameArtist(n, other))) tidy(n),
+  }.take(3);
   return Song(
     id: 'deezer:${t['id']}',
     title: title,
@@ -20,7 +25,7 @@ Song? deezerSong(Map t, {String? otherArtist}) {
     seconds: t['duration'] as int? ?? 0,
     art: album?['cover_big'] as String?,
     isrc: t['isrc'] as String?,
-    also: other == null ? const [] : ['$title\t${shown == artist ? other : artist}'],
+    also: [if (other != null) '$title\t${shown == artist ? other : artist}', for (final n in besides) '$title\t$n'],
     weight: ((t['rank'] as int? ?? 0) / 1e6).clamp(0, 1),
     sources: [Source(From.deezer, '${t['id']}', url: preview == null || preview.isEmpty ? null : preview, seconds: 30)],
   );

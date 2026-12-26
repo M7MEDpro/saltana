@@ -13,6 +13,7 @@ import 'package:saltana/screens/home.dart';
 import 'package:saltana/screens/lists.dart';
 import 'package:saltana/screens/lyrics.dart';
 import 'package:saltana/screens/pick.dart';
+import 'package:saltana/screens/search.dart';
 import 'package:saltana/screens/settings.dart';
 import 'package:saltana/screens/shell.dart';
 
@@ -78,6 +79,22 @@ void main() {
     await a.c.read(playerProvider.notifier).play([now.queue.first]);
     await a.calm();
     expect(a.world.deck.what, 'abcdefghijk');
+    await a.close();
+  });
+
+  testWidgets('a song that cannot be had looks it, and brings another by the same singer', (t) async {
+    final a = await open(t);
+    a.c.read(askProvider.notifier).ask();
+    await a.calm();
+    await t.enterText(find.byType(EditableText), 'محمد منير');
+    await a.calm(1600);
+    await a.calm(1600);
+    double shown(String title) => t.widget<AnimatedOpacity>(find.ancestor(of: find.text(title).last, matching: find.byType(AnimatedOpacity)).first).opacity;
+    expect((shown('أنتيكا'), shown('ما بلاش')), (1, .5));
+    await t.tap(find.text('ما بلاش').last);
+    await a.calm();
+    final now = a.c.read(playerProvider);
+    expect((now.stage, now.song!.title, now.song!.artist), (Stage.ready, 'أنتيكا', 'محمد منير'));
     await a.close();
   });
 

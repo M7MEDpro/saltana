@@ -170,7 +170,9 @@ class _HomeState extends ConsumerState<Home> {
           if (n is ScrollUpdateNotification && n.dragDetails == null && over > 60) unawaited(_refresh());
           return false;
         },
-        child: CustomScrollView(
+        child: Stack(
+          children: [
+            CustomScrollView(
           physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
           slivers: [
             SliverToBoxAdapter(
@@ -236,10 +238,12 @@ class _HomeState extends ConsumerState<Home> {
                   ),
                 ),
               ),
-            if (_new && top.length > 10) ...[
+            // Its place is kept from the start, so that nothing is pushed down
+            // from under a finger when it comes.
+            if (_new && (top.length > 10 || chart.isLoading)) ...[
               SliverToBoxAdapter(child: Heading(w.whoLike, top: 18)),
               SliverToBoxAdapter(child: Padding(padding: const EdgeInsets.fromLTRB(20, 0, 20, 8), child: Text(w.whoLikeSub, style: tx(14.5, color: s.soft)))),
-              SliverToBoxAdapter(child: _Who(top)),
+              SliverToBoxAdapter(child: _Who(top.length > 10 ? top : const [])),
             ],
             if (advice.forYou.length > 3) ...[
               SliverToBoxAdapter(child: Heading(w.forYou, top: 18)),
@@ -298,6 +302,10 @@ class _HomeState extends ConsumerState<Home> {
             SliverToBoxAdapter(child: SizedBox(height: pad.bottom + 20)),
           ],
         ),
+            // The clock and the battery stay readable over whatever goes by.
+            Positioned(top: 0, left: 0, right: 0, height: pad.top, child: ColoredBox(color: s.ground)),
+          ],
+        ),
       ),
     );
   }
@@ -353,8 +361,9 @@ class _Who extends ConsumerWidget {
       child: ListView.builder(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 14),
-        itemCount: all.length,
+        itemCount: all.isEmpty ? 5 : all.length,
         itemBuilder: (_, i) {
+          if (all.isEmpty) return const Padding(padding: EdgeInsets.symmetric(horizontal: 6, vertical: 4), child: Align(alignment: Alignment.topCenter, child: Pic(null, size: 96, radius: 48, icon: Ic.singer)));
           final e = all[i], on = lib.isStar(e.key);
           return Press(
             onTap: () => ref.read(libraryProvider.notifier).star(Artist('', e.key, e.value.art)),

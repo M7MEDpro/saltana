@@ -435,7 +435,7 @@ class _SingerPageState extends ConsumerState<SingerPage> {
             itemCount: _all ? songs.length : songs.length.clamp(0, 6),
             itemBuilder: (_, i) => Settle(
               i: i,
-              child: SongRow(songs[i], sub: songs[i].album ?? songs[i].artist, onTap: () => playAll(ref, songs, at: i, name: name), onMore: () => openSong(context, ref, songs[i])),
+              child: SongRow(songs[i], look: true, sub: songs[i].album ?? songs[i].artist, onTap: () => playAll(ref, songs, at: i, name: name), onMore: () => openSong(context, ref, songs[i])),
             ),
           ),
           if (songs.length > 6 && !_all)

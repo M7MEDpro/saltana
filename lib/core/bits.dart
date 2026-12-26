@@ -303,7 +303,7 @@ class _SavePaint extends CustomPainter {
 
 /// One song in any list.
 class SongRow extends ConsumerWidget {
-  const SongRow(this.song, {super.key, required this.onTap, required this.onMore, this.number, this.sub, this.faded = false, this.end});
+  const SongRow(this.song, {super.key, required this.onTap, required this.onMore, this.number, this.sub, this.faded = false, this.look = false, this.end});
   final Song song;
   final VoidCallback onTap;
   final VoidCallback? onMore;
@@ -312,11 +312,14 @@ class SongRow extends ConsumerWidget {
 
   /// Can't be played as things are.
   final bool faded;
+
+  /// Finds out by itself whether it can be played, and says so when not.
+  final bool look;
   final Widget? end;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final s = context.skin, w = context.w;
+    final s = context.skin, w = context.w, faded = this.faded || look && ref.watch(hasProvider(song)).value == false;
     final now = ref.watch(playerProvider.select((p) => (isNow(ref.read(libraryProvider), p, song), p.on)));
     final (kept, id) = ref.watch(libraryProvider.select((l) => (l.offline(song), l.idOf(song))));
     final getting = ref.watch(downloadsProvider.select((d) => d[id]));

@@ -74,6 +74,10 @@ class _ShellState extends ConsumerState<Shell> with WidgetsBindingObserver {
     // What's kept for offline follows what's played, once things are quiet.
     ref.listenManual(libraryProvider.select((l) => (l.liked, l.counts)), (_, _) => _stash());
     _stash();
+    // Opened with no net, the first page fills up once there is one.
+    ref.listenManual(onlineProvider, (_, on) {
+      if (on && ref.read(chartProvider).hasError) ref.invalidate(chartProvider);
+    });
   }
 
   void _stash() {

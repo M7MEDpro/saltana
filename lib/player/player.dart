@@ -127,6 +127,14 @@ final singersProvider = Provider<Singers>((_) => Singers(() => rootBundle.load('
 
 /// One built into the app, if whoever builds it has one.
 const _built = String.fromEnvironment('VIDEO_KEY');
+/// Told of a song on the screen, before anybody taps it for nothing.
+final hasProvider = FutureProvider.autoDispose.family<bool, Song>((ref, s) async {
+  final p = ref.read(playerProvider.notifier);
+  // What it asks of others can't be asked while this is being made.
+  await null;
+  return p.has(s);
+}, retry: (_, _) => null);
+
 final videoPlaceProvider = Provider<VideoPlace>(
   (ref) => VideoPlace(
     ref.watch(netProvider),
@@ -469,6 +477,7 @@ class Player extends Notifier<Playing> {
       unawaited(_ahead(ticket));
       return Stage.pick;
     }
+    if (way.$1 != How.file && !ref.read(onlineProvider)) return _stuck(Why.offline, tapped);
     if (way.$1 == How.video && _away) return _stuck(Why.screen, tapped);
     final v = way.$1 == How.video ? _deck : _sound;
     _playing = way.$1 == How.video ? way.$2 : null;
@@ -634,6 +643,18 @@ class Player extends Notifier<Playing> {
     if (out.isEmpty) return false;
     _keep(state.copy(queue: [...state.queue, ...out], before: () => state.before == null ? null : [...state.before!, ...out]));
     return true;
+  }
+
+  /// Whether there's all of [s] to be had. No answer, when it can't be asked,
+  /// isn't a no.
+  Future<bool> has(Song s) async {
+    final k = ref.read(libraryProvider).known(s);
+    if (_held(k) != null || k.at(From.youtube) != null) return true;
+    try {
+      return await ref.read(videoPlaceProvider).find(k, not: _bad) != null;
+    } catch (_) {
+      return true;
+    }
   }
 
   Future<void> _use(Voice v, How how, {bool on = true}) async {

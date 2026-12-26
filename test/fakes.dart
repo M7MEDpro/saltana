@@ -87,6 +87,9 @@ class FakePhone extends Phone {
   Future<Uint8List?> art(String uri) async => null;
   @override
   Future<bool> metered() async => costs;
+  void Function(bool)? net;
+  @override
+  void onNet(void Function(bool) tell) => net = tell;
   @override
   Future<void> open(String url) async => log.add('open $url');
   @override

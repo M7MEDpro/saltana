@@ -41,11 +41,15 @@ class PhoneArt extends ImageProvider<PhoneArt> {
 }
 
 /// The cover of a song, from the phone when there's a copy of it here.
-ImageProvider? coverOf(WidgetRef ref, Song s) {
+ImageProvider? coverOf(WidgetRef ref, Song s, {bool small = false}) {
   final k = ref.watch(libraryProvider.select((l) => l.copyOf(s)?.art)), art = ref.watch(libraryProvider.select((l) => l.known(s).art)) ?? s.art;
   if (k != null) return FileImage(ref.read(storeProvider).file('songs/$k'));
-  return pictureOf(ref, art);
+  return pictureOf(ref, small && art != null ? smaller(art) : art);
 }
+
+/// The same cover at the size a list shows it, which is a quarter of the
+/// weight.
+String smaller(String art) => art.replaceFirst(RegExp(r'(?<=/)500x500(?=(-|bb))'), '264x264');
 
 ImageProvider? pictureOf(WidgetRef ref, String? art) {
   if (art == null) return null;
@@ -59,12 +63,15 @@ class Cover extends ConsumerWidget {
   final double size, radius;
   final bool fine;
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Pic(coverOf(ref, song), size: size, radius: radius, fine: fine);
+  Widget build(BuildContext context, WidgetRef ref) => Pic(coverOf(ref, song, small: !fine), under: fine ? coverOf(ref, song, small: true) : null, size: size, radius: radius, fine: fine);
 }
 
 class Pic extends StatelessWidget {
-  const Pic(this.image, {super.key, required this.size, this.radius = 6, this.fine = false, this.icon = Ic.note});
+  const Pic(this.image, {super.key, required this.size, this.radius = 6, this.fine = false, this.icon = Ic.note, this.under});
   final ImageProvider? image;
+
+  /// What's likely here already, to look at until [image] is.
+  final ImageProvider? under;
   final double size, radius;
 
   /// Full size, for when it's the main thing on the screen.
@@ -78,6 +85,9 @@ class Pic extends StatelessWidget {
       color: skin.raised,
       child: Center(child: Glyph(icon, size: min(size * .42, 64), color: skin.soft.withValues(alpha: .6), weight: 1.6)),
     );
+    final under = this.under == null || this.under == image
+        ? blank
+        : Image(image: this.under!, fit: BoxFit.cover, gaplessPlayback: true, errorBuilder: (_, _, _) => blank);
     final px = (size * MediaQuery.devicePixelRatioOf(context)).round();
     return ExcludeSemantics(
       child: ClipRRect(
@@ -91,13 +101,13 @@ class Pic extends StatelessWidget {
                   fit: BoxFit.cover,
                   gaplessPlayback: true,
                   filterQuality: FilterQuality.medium,
-                  errorBuilder: (_, _, _) => blank,
+                  errorBuilder: (_, _, _) => under,
                   frameBuilder: (_, child, frame, now) => now
                       ? child
                       : Stack(
                           fit: StackFit.expand,
                           children: [
-                            blank,
+                            under,
                             AnimatedOpacity(opacity: frame == null ? 0 : 1, duration: const Duration(milliseconds: 220), child: child),
                           ],
                         ),

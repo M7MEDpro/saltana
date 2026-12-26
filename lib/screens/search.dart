@@ -156,6 +156,12 @@ class _SearchState extends ConsumerState<Search> {
   @override
   Widget build(BuildContext context) {
     ref.listen(askProvider, (_, _) => _focus.requestFocus());
+    // Back on a net, it's asked again without having to be told.
+    ref.listen(onlineProvider, (_, on) {
+      if (!on || _asked.isEmpty) return;
+      if (_found?.trouble != null) _ask(_asked, again: true);
+      if (_free?.trouble != null) _askFree(_askedFree, again: true);
+    });
     final w = context.w, s = context.skin, pad = MediaQuery.paddingOf(context), typed = _text.text.trim();
     final link = typed.isEmpty ? null : readLink(typed);
     return ColoredBox(
@@ -333,6 +339,7 @@ class _SearchState extends ConsumerState<Search> {
       itemBuilder: (_, i) => SongRow(
         songs[i],
         faded: f?.trouble == Trouble.offline && !lib.offline(songs[i]),
+        look: f?.trouble == null,
         onTap: () => _play(songs, i),
         onMore: () => openSong(context, ref, songs[i]),
       ),
